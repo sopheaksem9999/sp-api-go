@@ -68,34 +68,65 @@ func TestNotOnAnOperatorWithoutANegationIs422(t *testing.T) {
 	}
 }
 
-func TestHiddenColumnsAreRejected(t *testing.T) {
+// PHP (QueryBuilderFiltersUtils) builds its allow-list from the non-hidden
+// columns, so a hidden column in a filter, sort, select or group_by is simply
+// not recognised: it is dropped, never a 422.
+func TestHiddenColumnsAreIgnoredLikePHP(t *testing.T) {
 	for name, raw := range map[string]string{
-		"filter":               "password_hash=eq.h",
-		"filter in a list":     "status,password_hash=eq.h",
-		"filter in a group":    "or=(status.eq.open,password_hash.eq.h)",
-		"relation column":      "customer.secret=eq.s1",
-		"relation in a group":  "and=(customer.secret.eq.s1)",
-		"sort":                 "sortby=password_hash",
-		"sort qualified":       "sortby=invoices.password_hash",
-		"select":               "select=id,password_hash",
-		"select qualified":     "select=invoices.password_hash",
-		"group_by":             "aggregate=count&group_by=password_hash",
-		"aggregate column":     "aggregate=sum:password_hash",
-		"aggregate paren form": "aggregate=max(password_hash)",
-		"cursor column":        "cursor_column=password_hash",
+		"filter":              "password_hash=eq.h",
+		"filter in a list":    "password_hash,nope=eq.h",
+		"filter in a group":   "or=(password_hash.eq.h,nope.eq.x)",
+		"relation column":     "customer.secret=eq.s1",
+		"relation in a group": "and=(customer.secret.eq.s1)",
+		"sort":                "sortby=password_hash",
+		"sort qualified":      "sortby=invoices.password_hash",
+		"select":              "select=password_hash",
+		"select qualified":    "select=invoices.password_hash",
+		"group_by":            "aggregate=count&group_by=password_hash",
 	} {
 		t.Run(name, func(t *testing.T) {
 			spec, err := query.ParseRequest(mustValues(t, raw), testSchema(t))
-			if name == "cursor column" {
-				// cursor_column is read by ParseCursor, not ParseRequest.
-				if err != nil {
-					t.Fatal(err)
-				}
-				_, err = query.ParseCursor(mustValues(t, raw), testSchema(t), spec, query.DefaultOptions())
+			if err != nil {
+				t.Fatalf("a hidden column must be ignored, got %v", err)
 			}
-			assertInvalid(t, err)
+			if len(spec.Filters) != 0 || spec.Select != nil || len(spec.GroupBy) != 0 {
+				t.Fatalf("hidden column leaked into the spec: %#v", spec)
+			}
+			if spec.SortColumn != "created_at" {
+				t.Fatalf("sort = %s, want the created_at fallback", spec.SortColumn)
+			}
 		})
 	}
+	// A mixed select keeps the visible columns only.
+	spec, err := parse(t, "select=id,password_hash,number")
+	if err != nil || strings.Join(spec.Select, ",") != "id,number" {
+		t.Fatalf("select = %v, %v", spec, err)
+	}
+}
+
+// An aggregate on a hidden column is PHP's "Unknown column" InvalidArgument,
+// answered 422 like any unknown column; the hidden name is not confirmed.
+func TestHiddenAggregateColumnIsUnknown(t *testing.T) {
+	for _, raw := range []string{"aggregate=sum:password_hash", "aggregate=max(password_hash)"} {
+		_, err := query.ParseRequest(mustValues(t, raw), testSchema(t))
+		assertInvalid(t, err)
+		if !strings.Contains(err.Message, "Unknown column 'password_hash' in aggregate") {
+			t.Fatalf("%s: message = %q", raw, err.Message)
+		}
+	}
+}
+
+// cursor_column is not part of PHP's allow-list (it reaches ORDER BY
+// unchecked, and a hidden one would leak its value in meta.cursor), so Go keeps
+// refusing it.
+func TestHiddenCursorColumnIsRejected(t *testing.T) {
+	raw := "cursor_column=password_hash"
+	spec, err := query.ParseRequest(mustValues(t, raw), testSchema(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = query.ParseCursor(mustValues(t, raw), testSchema(t), spec, query.DefaultOptions())
+	assertInvalid(t, err)
 }
 
 func TestHiddenColumnNeverReachesTheSQL(t *testing.T) {

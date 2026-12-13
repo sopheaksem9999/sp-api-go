@@ -63,9 +63,10 @@ func invalid(message string, field string, detail string) *envelope.Error {
 // ParseRequest reads filters, search, select, sort and aggregates from a query
 // string. It never reads pagination parameters (see SelectMode).
 //
-// Like the PHP engine, a filter on a column the table does not expose is
-// ignored; unlike it, a filter, sort, select, group_by or aggregate that names
-// a hidden column is rejected with 422 / 10004, so a client cannot probe one.
+// Like the PHP engine, a filter, sort, select or group_by naming a column the
+// table does not expose is ignored, and a hidden column counts as not exposed
+// (PHP's allow-list excludes it), so a client learns nothing about it. An
+// aggregate on such a column is the "Unknown column" 422.
 func ParseRequest(values url.Values, table *schema.TableSchema) (*Spec, *envelope.Error) {
 	spec := &Spec{}
 	p := &parser{table: table}
@@ -256,16 +257,13 @@ func splitOperatorName(raw string) (Operator, string, bool) {
 }
 
 // resolveColumns turns a filter key (`name`, `a,b`, `table.name`) into allowed
-// column names. Hidden columns are an error; unknown ones are dropped.
+// column names. Hidden and unknown ones are dropped.
 func (p *parser) resolveColumns(table *schema.TableSchema, key, field string) ([]string, *envelope.Error) {
 	var out []string
 	for _, c := range strings.Split(key, ",") {
 		c = strings.TrimSpace(c)
 		if i := strings.IndexByte(c, '.'); i >= 0 {
 			c = strings.SplitN(c, ".", 3)[1]
-		}
-		if table.IsHidden(c) {
-			return nil, invalid("Invalid filter", field, fmt.Sprintf("The column '%s' cannot be filtered", c))
 		}
 		if table.IsFilterable(c) {
 			out = append(out, c)
@@ -294,9 +292,9 @@ func (p *parser) relationCondition(key string, expr operatorExpr) (*Condition, *
 	if !ok {
 		return nil, nil
 	}
-	if related.IsHidden(column) {
-		return nil, invalid("Invalid filter", key, fmt.Sprintf("The column '%s' cannot be filtered", column))
-	}
+	// PHP checks the related table's declared columns only (a hidden one
+	// would filter); Go treats a hidden related column as unknown, so a client
+	// cannot probe it.
 	if !related.IsFilterable(column) {
 		return nil, nil
 	}
@@ -551,7 +549,7 @@ var relationSegmentRe = regexp.MustCompile(`^\w+(?::\w+)?\(.*\)$`)
 
 // parseSelect returns the main-table columns of `select=`; relation segments
 // (`rel(id,title)`) belong to the include resolver and are skipped. nil means
-// all columns. A hidden column is a 422; an unknown one is dropped.
+// all columns. Hidden and unknown columns are dropped.
 func parseSelect(param string, table *schema.TableSchema) ([]string, *envelope.Error) {
 	if strings.TrimSpace(param) == "" || param == "0" {
 		return nil, nil
@@ -568,9 +566,6 @@ func parseSelect(param string, table *schema.TableSchema) ([]string, *envelope.E
 		}
 		if i := strings.IndexByte(seg, '.'); i >= 0 {
 			seg = strings.SplitN(seg, ".", 3)[1]
-		}
-		if table.IsHidden(seg) {
-			return nil, invalid("Invalid select", "select", fmt.Sprintf("The column '%s' cannot be selected", seg))
 		}
 		if table.IsFilterable(seg) && !contains(cols, seg) {
 			cols = append(cols, seg)
@@ -590,7 +585,7 @@ func contains(list []string, s string) bool {
 
 // resolveSort is QueryBuilderFiltersUtils::resolveSort: `created_at` when the
 // table sorts on it, else the primary key; an unusable `sortby` falls back to
-// that default, except a hidden column, which is a 422.
+// that default; a hidden column is not sortable, so it falls back too.
 func resolveSort(values url.Values, table *schema.TableSchema) (column, order string, err *envelope.Error) {
 	order = strings.ToLower(values.Get("order"))
 	if order != "asc" && order != "desc" {
@@ -606,9 +601,6 @@ func resolveSort(values url.Values, table *schema.TableSchema) (column, order st
 	}
 	if i := strings.LastIndexByte(requested, '.'); i >= 0 {
 		requested = requested[i+1:]
-	}
-	if table.IsHidden(requested) {
-		return "", "", invalid("Invalid sort", "sortby", fmt.Sprintf("The column '%s' cannot be sorted", requested))
 	}
 	if !table.IsSortable(requested) {
 		if !table.IsSortable(fallback) {
@@ -636,9 +628,6 @@ func parseAggregates(values url.Values, table *schema.TableSchema) ([]Aggregate,
 		}
 		if i := strings.LastIndexByte(c, '.'); i >= 0 {
 			c = c[i+1:]
-		}
-		if table.IsHidden(c) {
-			return nil, nil, invalid("Invalid group_by", "group_by", fmt.Sprintf("The column '%s' cannot be grouped", c))
 		}
 		if table.IsFilterable(c) && !contains(groupBy, c) {
 			groupBy = append(groupBy, c)
@@ -674,9 +663,6 @@ func parseAggregates(values url.Values, table *schema.TableSchema) ([]Aggregate,
 			col = col[i+1:]
 		}
 		if col != "" {
-			if table.IsHidden(col) {
-				return nil, nil, invalid("Invalid aggregate", "aggregate", fmt.Sprintf("The column '%s' cannot be aggregated", col))
-			}
 			if !table.IsFilterable(col) {
 				return nil, nil, invalid(fmt.Sprintf("Unknown column '%s' in aggregate '%s'.", col, token), "aggregate", "unknown column")
 			}

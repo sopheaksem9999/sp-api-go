@@ -161,10 +161,9 @@ func mergeSegment(nodes []*includeNode, t *schema.TableSchema, seg string, depth
 			}
 			node.filters.Add(strings.TrimSpace(col), val)
 		default:
-			if related.IsHidden(arg) {
-				return nil, includeError(fmt.Sprintf("The column '%s' cannot be selected", arg))
-			}
-			if related.HasColumn(arg) {
+			// PHP selects a hidden column and strips it on output, so it is
+			// neither an error nor returned.
+			if related.HasColumn(arg) && !related.IsHidden(arg) {
 				cols = append(cols, arg)
 			}
 		}

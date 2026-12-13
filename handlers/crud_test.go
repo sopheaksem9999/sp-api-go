@@ -443,3 +443,18 @@ func TestFullRouteSetHasNoAmbiguousPair(t *testing.T) {
 	client.PostJSON("/api/v1/tags/1/force", nil).AssertNotFound()
 	client.Delete("/api/v1/tags").AssertMethodNotAllowed()
 }
+
+// PHP ignores a hidden column in filters, sort and select (it is not in the
+// allow-list); the answer is 200 with the unfiltered rows and no hidden field.
+func TestListIgnoresHiddenColumnInFilterSortAndSelect(t *testing.T) {
+	client := app(t)
+	create(t, client, "accounts", map[string]any{"name": "A", "secret": "x"})
+	create(t, client, "accounts", map[string]any{"name": "B", "secret": "y"})
+	for _, q := range []string{"secret=eq.x", "sortby=secret", "select=name,secret"} {
+		res := client.Get("/api/v1/accounts?" + q).AssertOK()
+		if strings.Contains(res.Body, `"secret"`) {
+			t.Fatalf("%s leaks the hidden column: %s", q, res.Body)
+		}
+		res.AssertJSONCount("data", 2)
+	}
+}

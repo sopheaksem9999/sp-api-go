@@ -128,9 +128,11 @@ func TestIncludeFilterInsideRelation(t *testing.T) {
 		AssertJSONCount("data.articles", 1).AssertJSONPath("data.articles.0.title", "Loops")
 }
 
-func TestIncludeRejectsHiddenColumnAndUnknownRelation(t *testing.T) {
+func TestIncludeIgnoresHiddenColumnAndRejectsUnknownRelation(t *testing.T) {
 	client := actingAs(includeApp(t, allGrants), "1")
-	client.Get("/api/v1/articles/1?with=author(ssn)").AssertStatus(422)
+	// PHP selects the hidden column and strips it on output: 200, no ssn.
+	client.Get("/api/v1/articles/1?with=author(name,ssn)").AssertOK().
+		AssertJSONMissingPath("data.author.ssn").AssertJSONPath("data.author.name", "Ada")
 	client.Get("/api/v1/articles/1?with=nope(*)").AssertStatus(422)
 }
 
