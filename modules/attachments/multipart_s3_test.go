@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/config"
+
 	"github.com/sopheak/sp-api-go/modules/attachments"
 )
 
@@ -248,5 +250,24 @@ func TestS3CompleteDetectsA200ErrorDocument(t *testing.T) {
 	var e *attachments.S3Error
 	if !asS3(err, &e) || e.Code != "InternalError" {
 		t.Fatalf("a 200 answer holding an <Error> is taken as success: %v", err)
+	}
+}
+
+// A disk with no explicit keys falls back to the standard AWS environment
+// variables (the first link of the credential chain the framework's own disks
+// walk); the rest of that chain (shared files, roles, instance metadata) is not
+// reachable from here.
+func TestS3MultipartFallsBackToTheAWSEnvironment(t *testing.T) {
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDENV")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "env-secret")
+	t.Setenv("AWS_SESSION_TOKEN", "env-token")
+	t.Setenv("AWS_REGION", "eu-west-1")
+	m := attachments.NewS3Multipart(config.S3Disk{Bucket: "b"})
+	if !m.Ready() || m.AccessKey != "AKIDENV" || m.SecretKey != "env-secret" || m.SessionToken != "env-token" || m.Region != "eu-west-1" {
+		t.Fatalf("%+v", m)
+	}
+	explicit := attachments.NewS3Multipart(config.S3Disk{Bucket: "b", Region: "us-west-2", Credentials: config.AWSCredentials{AccessKeyID: "AKDISK", SecretAccessKey: "disk-secret"}})
+	if explicit.AccessKey != "AKDISK" || explicit.SecretKey != "disk-secret" || explicit.Region != "us-west-2" || explicit.SessionToken != "" {
+		t.Fatalf("disk keys must win: %+v", explicit)
 	}
 }

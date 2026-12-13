@@ -42,6 +42,8 @@ type UploadURL struct {
 	Token      string
 	ExpiresAt  int64
 	Visibility string
+	// Disk is the disk the upload token is bound to; the HTTP answer echoes it (PHP).
+	Disk string
 }
 
 func (c *Core) direct() DirectUploader {
@@ -103,7 +105,7 @@ func (c *Core) CreateUploadURL(ctx context.Context, caller crud.Caller, req Uplo
 		tokenCtx = req.ContextFor(vis)
 	}
 	out := &UploadURL{
-		Key: key, Visibility: vis, ExpiresAt: expires, Method: "POST",
+		Key: key, Visibility: vis, Disk: disk, ExpiresAt: expires, Method: "POST",
 		Token: IssueUploadToken(c.Settings.AppKey, key, disk, caller.TenantID, tokenCtx, expires),
 	}
 	if !supported {
@@ -272,6 +274,9 @@ type vetInput struct {
 	Size                               int64
 	// Fresh copies the object to a new key and deletes the original (MCP).
 	Fresh bool
+	// NoSizeLimit skips the max-upload check: PHP bounds a multipart upload only
+	// by the bucket configuration.
+	NoSizeLimit bool
 }
 
 // vet is PHP refuseBlockedStoredObject plus the size limit: the key's and the
@@ -282,7 +287,7 @@ func (c *Core) vet(ctx context.Context, in vetInput) (key string, size int64, mi
 	d := c.Disk(in.Disk)
 	key = in.Key
 	ext := Extension(key)
-	if in.Size > c.Settings.MaxUploadBytes {
+	if !in.NoSizeLimit && in.Size > c.Settings.MaxUploadBytes {
 		c.discard(ctx, in.Disk, key)
 		return "", 0, "", errTooLargeFile()
 	}
@@ -348,6 +353,7 @@ type Multipart struct {
 	PartSize  int64
 	Token     string
 	ExpiresAt int64
+	Disk      string
 }
 
 func notSupported() *Error {
@@ -386,7 +392,7 @@ func (c *Core) CreateMultipart(ctx context.Context, caller crud.Caller, req Uplo
 	}
 	expires := c.now(ctx).Add(c.ttl()).Unix()
 	return &Multipart{
-		Key: key, UploadID: id, PartSize: c.Settings.MultipartPartSize, ExpiresAt: expires,
+		Key: key, UploadID: id, PartSize: c.Settings.MultipartPartSize, ExpiresAt: expires, Disk: disk,
 		Token: IssueUploadToken(c.Settings.AppKey, key, disk, caller.TenantID, id, expires),
 	}, nil
 }
@@ -476,7 +482,7 @@ func (c *Core) CompleteMultipart(ctx context.Context, caller crud.Caller, req Mu
 		return nil, c.multipartError(ctx, err)
 	}
 	vis := c.ResolveVisibility(req.Visibility, req.AsTemp, "private")
-	finalKey, size, mime, err := c.vet(ctx, vetInput{Disk: disk, Key: key, Size: info.ContentLength, DisplayName: req.FileName, Visibility: vis})
+	finalKey, size, mime, err := c.vet(ctx, vetInput{Disk: disk, Key: key, Size: info.ContentLength, DisplayName: req.FileName, Visibility: vis, NoSizeLimit: true})
 	if err != nil {
 		return nil, err
 	}

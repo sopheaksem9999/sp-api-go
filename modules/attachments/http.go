@@ -304,7 +304,7 @@ func (s *Server) createUploadURL(r *web.Request, h handlers.CRUD) *web.Response 
 	}
 	data := map[string]any{
 		"key": out.Key, "upload_token": out.Token, "expires_at": out.ExpiresAt,
-		"visibility": out.Visibility, "method": out.Method, "headers": out.Headers,
+		"visibility": out.Visibility, "method": out.Method, "headers": out.Headers, "disk": out.Disk,
 	}
 	if out.UploadURL != "" {
 		data["upload_url"] = out.UploadURL
@@ -390,7 +390,7 @@ func (s *Server) createMultipart(r *web.Request, h handlers.CRUD) *web.Response 
 	}
 	return s.ok(r, map[string]any{
 		"key": m.Key, "upload_id": m.UploadID, "part_size": m.PartSize,
-		"upload_token": m.Token, "expires_at": m.ExpiresAt,
+		"upload_token": m.Token, "expires_at": m.ExpiresAt, "disk": m.Disk,
 	})
 }
 

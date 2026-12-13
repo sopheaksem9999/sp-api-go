@@ -10,6 +10,9 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+
+	"github.com/HugoSmits86/nativewebp"
+	_ "golang.org/x/image/webp" // registers the WebP decoder with image.Decode
 )
 
 // Fit says how a resize treats the aspect ratio.
@@ -22,7 +25,7 @@ const (
 type ResizeSpec struct {
 	Width, Height int
 	Fit           string
-	// Format is the output: jpg, png or gif. "" keeps the source's format.
+	// Format is the output: jpg, png, gif or webp. "" keeps the source's format.
 	Format string
 }
 
@@ -37,7 +40,7 @@ var (
 	// found from the header alone: nothing is decoded.
 	ErrTooManyPixels = errors.New("attachments: image has too many pixels")
 	// ErrUnsupportedImage is an image the built-in resizer cannot read or write
-	// (WebP needs a codec this module does not bundle).
+	// (a format other than JPEG, PNG, GIF and WebP).
 	ErrUnsupportedImage = errors.New("attachments: unsupported image format")
 )
 
@@ -49,7 +52,8 @@ type ImageResizer interface {
 	Resize(ctx context.Context, src []byte, spec ResizeSpec) (*Resized, error)
 }
 
-// StdResizer is the pure Go resizer on image/jpeg, image/png and image/gif.
+// StdResizer is the pure Go resizer on image/jpeg, image/png, image/gif and
+// WebP (decoded by golang.org/x/image/webp, encoded lossless by nativewebp).
 // MaxPixels is checked on the header before any pixel is decoded, so a small
 // file that declares a huge canvas never allocates it.
 type StdResizer struct {
@@ -103,6 +107,9 @@ func (r StdResizer) Resize(ctx context.Context, src []byte, spec ResizeSpec) (*R
 	case "gif":
 		err = gif.Encode(&buf, out, nil)
 		return &Resized{Bytes: buf.Bytes(), MIME: "image/gif"}, err
+	case "webp":
+		err = nativewebp.Encode(&buf, out, nil)
+		return &Resized{Bytes: buf.Bytes(), MIME: "image/webp"}, err
 	}
 	return nil, ErrUnsupportedImage
 }

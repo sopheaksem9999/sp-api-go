@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,8 +42,8 @@ type ObjectInfo struct {
 // S3Multipart is the multipart upload lifecycle against an S3-compatible
 // service. The framework's storage disk offers single-request writes and
 // presigned PUT only, so this client signs its own requests (AWS Signature V4).
-// It needs explicit keys: the credential chain of the framework's disks is
-// internal to it.
+// It needs keys: explicit on the disk or in the AWS environment variables; the
+// rest of the framework disks' credential chain is internal to it.
 type S3Multipart struct {
 	Bucket       string
 	Region       string // "" is us-east-1
@@ -57,11 +58,22 @@ type S3Multipart struct {
 }
 
 // NewS3Multipart builds the client for a framework S3 disk.
+//
+// A disk without explicit keys (or region) falls back to the standard AWS
+// environment variables, the first link of the chain the framework's own disks
+// walk. Shared credential files, roles and instance metadata are not reachable.
 func NewS3Multipart(d config.S3Disk) *S3Multipart {
-	return &S3Multipart{
+	m := &S3Multipart{
 		Bucket: d.Bucket, Region: d.Region, Endpoint: d.Endpoint, PathStyle: d.PathStyle,
 		AccessKey: d.Credentials.AccessKeyID, SecretKey: d.Credentials.SecretAccessKey, SessionToken: d.Credentials.SessionToken,
 	}
+	if m.AccessKey == "" || m.SecretKey == "" {
+		m.AccessKey, m.SecretKey, m.SessionToken = os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY"), os.Getenv("AWS_SESSION_TOKEN")
+	}
+	if m.Region == "" {
+		m.Region = os.Getenv("AWS_REGION")
+	}
+	return m
 }
 
 // NewS3MultipartCloud builds the client for a Laravel Cloud bucket (path style).

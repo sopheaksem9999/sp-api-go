@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/log"
 	"go.laravel.com/web"
@@ -25,6 +26,14 @@ func WithTenant(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, tenantKey{}, id)
 }
 
+// signedPreview is a request for a signed attachment preview URL: it carries its
+// tenant (`?tenant=`) and signature in the query, and PHP's route needs no
+// X-Tenant-ID header. The tenant is still required by the record service for
+// any tenant-scoped lookup, and the signature is verified before any lookup.
+func signedPreview(r *web.Request) bool {
+	return r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/preview") && r.URL.Query().Has("signature")
+}
+
 // Tenant resolves the tenant header into the request context and the log
 // context. When required is true a missing header is 10001.
 func Tenant(header string, required bool) web.Middleware {
@@ -34,7 +43,7 @@ func Tenant(header string, required bool) web.Middleware {
 		}))
 		id := r.Header.Get(header)
 		if id == "" {
-			if required {
+			if required && !signedPreview(r) {
 				return envelope.Failure(r, envelope.NewError(http.StatusBadRequest, envelope.InvalidTenantID, "Tenant ID is required"))
 			}
 			return next(r)

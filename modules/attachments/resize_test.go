@@ -89,3 +89,42 @@ func TestResizeRefusesWhatItCannotRead(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// PHP encodes WebP (Intervention WebpEncoder; `webp` is the first default read
+// format) and reads it. Go decodes with golang.org/x/image/webp and encodes
+// lossless WebP in pure Go (nativewebp); PHP's encoder is lossy, so the bytes
+// differ, the format and dimensions do not.
+func TestResizeEncodesWebP(t *testing.T) {
+	out, err := attachments.StdResizer{}.Resize(context.Background(), makePNG(t, 40, 20), attachments.ResizeSpec{Width: 20, Format: "webp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.MIME != "image/webp" || !bytes.HasPrefix(out.Bytes, []byte("RIFF")) || !bytes.Contains(out.Bytes[:16], []byte("WEBP")) {
+		t.Fatalf("mime %q, head %q", out.MIME, out.Bytes[:16])
+	}
+	if w, h := decodeSize(t, out.Bytes); w != 20 || h != 10 {
+		t.Errorf("webp is %dx%d", w, h)
+	}
+}
+
+func TestResizeReadsWebP(t *testing.T) {
+	webpBytes, err := attachments.StdResizer{}.Resize(context.Background(), makePNG(t, 30, 30), attachments.ResizeSpec{Format: "webp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := attachments.StdResizer{}.Resize(context.Background(), webpBytes.Bytes, attachments.ResizeSpec{Width: 15, Format: "png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.MIME != "image/png" {
+		t.Errorf("mime %q", out.MIME)
+	}
+	if w, h := decodeSize(t, out.Bytes); w != 15 || h != 15 {
+		t.Errorf("png is %dx%d", w, h)
+	}
+	// no explicit format keeps the source's
+	same, err := attachments.StdResizer{}.Resize(context.Background(), webpBytes.Bytes, attachments.ResizeSpec{Width: 10})
+	if err != nil || same.MIME != "image/webp" {
+		t.Fatalf("keep format: %v %v", same, err)
+	}
+}

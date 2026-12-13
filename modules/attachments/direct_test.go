@@ -53,10 +53,12 @@ func TestDirectUploadOnADiskThatCannotPresignPostsThroughTheServer(t *testing.T)
 	if d["upload_url"] != nil || !strings.HasSuffix(d["complete_endpoint"].(string), "/sp_attachments/rpc/complete-upload") {
 		t.Fatalf("%v", d)
 	}
-	for _, leak := range []string{`"disk"`} {
-		if strings.Contains(res.Body, leak) {
-			t.Errorf("leaks %s", leak)
-		}
+	// PHP echoes the disk the upload token is bound to (createUploadUrl)
+	if disk, _ := d["disk"].(string); disk == "" {
+		t.Errorf("create-upload-url carries no disk: %v", d)
+	}
+	if strings.Contains(res.Body, `"path"`) {
+		t.Errorf("leaks the storage path: %s", res.Body)
 	}
 	done := c.WithHeader("Accept", "application/json").Upload(base+"complete-upload", url.Values{
 		"key": {d["key"].(string)}, "upload_token": {d["upload_token"].(string)}, "expires_at": {"0"},
@@ -83,6 +85,9 @@ func TestCompleteUploadTokenIsSingleUseAndNeverAConflict(t *testing.T) {
 	d := decode(t, res).Data
 	if d["upload_url"] == nil || d["method"] != "PUT" {
 		t.Fatalf("%v", d)
+	}
+	if disk, _ := d["disk"].(string); disk == "" {
+		t.Errorf("the presigned answer carries no disk: %v", d)
 	}
 	key := d["key"].(string)
 	body := map[string]any{"key": key, "upload_token": d["upload_token"], "expires_at": d["expires_at"], "filename": "pic.png"}
@@ -199,6 +204,9 @@ func TestMultipartLifecycleOverHTTP(t *testing.T) {
 	if d["upload_id"] != "UP-9" || d["part_size"] == nil || d["upload_token"] == nil {
 		t.Fatalf("%v", d)
 	}
+	if disk, _ := d["disk"].(string); disk == "" {
+		t.Errorf("create-multipart-upload carries no disk: %v", d)
+	}
 	ref := map[string]any{"key": d["key"], "upload_id": d["upload_id"], "upload_token": d["upload_token"], "expires_at": d["expires_at"], "visibility": "private"}
 	with := func(extra map[string]any) map[string]any {
 		m := map[string]any{}
@@ -242,5 +250,25 @@ func TestMultipartOnAFakeDiskIsUnavailable(t *testing.T) {
 	res.AssertStatus(422)
 	if !strings.Contains(res.Body, "Multipart upload is not supported for this disk") {
 		t.Errorf("%s", res.Body)
+	}
+}
+
+// PHP enforces max_upload_size at complete-upload only: "Multipart uploads
+// (>= min_multipart_size_bytes) are bounded only by the bucket configuration"
+// (feature-attachments-visibility-access.md). A multipart upload larger than
+// the single-PUT cap therefore completes.
+func TestMultipartCompleteHasNoSizeCapLikePHP(t *testing.T) {
+	c := newApp(t, map[string]string{"SP_ATTACHMENTS_DIRECT_UPLOAD_ENABLED": "true", "SP_ATTACHMENTS_MAX_UPLOAD_KB": "1"})
+	big := append(append([]byte{}, png10...), make([]byte, 4096)...)
+	stub := &stubMultipart{t: t, c: c, body: big}
+	core(c).Multipart = stub
+	d := decode(t, c.PostJSON(base+"create-multipart-upload", map[string]any{"filename": "big.png", "content_type": "image/png"}).AssertStatus(200)).Data
+	done := c.PostJSON(base+"complete-multipart-upload", map[string]any{
+		"key": d["key"], "upload_id": d["upload_id"], "upload_token": d["upload_token"], "expires_at": d["expires_at"], "visibility": "private",
+		"filename": "big.png", "parts": []any{map[string]any{"part_number": 1, "etag": `"a"`}},
+	})
+	done.AssertStatus(200)
+	if row := decode(t, done).Data; row["size"] != float64(len(big)) {
+		t.Fatalf("%v", row)
 	}
 }

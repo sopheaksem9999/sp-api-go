@@ -507,6 +507,12 @@ func TestReadTimeResizeAndThePixelCap(t *testing.T) {
 	for _, q := range []string{"w=5", "w=99999", "w=100&fit=stretch", "w=100&format=bmp", "size_name=nope"} {
 		c.Get(base + id + "/view?" + q).AssertStatus(422)
 	}
+	// webp is in the default format list and PHP serves it
+	wres := c.Get(base + id + "/view?w=100&format=webp")
+	wres.AssertStatus(200)
+	if ct := wres.Header.Get("Content-Type"); ct != "image/webp" {
+		t.Errorf("format=webp answered %q", ct)
+	}
 	// without resize params the original is sent as is
 	if got := c.Get(base + id + "/view").Body; got != string(png10) {
 		t.Error("the original bytes changed")
@@ -754,4 +760,26 @@ func TestGenericReadsAndIncludesCarryTheFileURLs(t *testing.T) {
 	}
 	photo := json.Get("/api/v1/customers/1?with=photo(*)").AssertOK().JSON[one]().Data["photo"].(map[string]any)
 	same("include", photo, pub)
+}
+
+// PHP's preview route reads the tenant from `?tenant=` (it is signed into the
+// URL) and needs no X-Tenant-ID header, so an <img src> works with tenancy on.
+func TestPreviewUrlNeedsNoTenantHeaderLikePHP(t *testing.T) {
+	c := newApp(t, map[string]string{"SP_ENABLE_TENANT_ID": "true", "SP_ATTACHMENTS_PREVIEW_URL_ENABLED": "true", "SP_ATTACHMENTS_PREVIEW_URL_TTL_SECONDS": "60"})
+	a := c.WithHeader("X-Tenant-ID", "A")
+	d := mustUpload(t, a, "a.png", png10, nil)
+	link, _ := d["preview_url"].(string)
+	if link == "" {
+		t.Fatalf("no preview_url: %v", d)
+	}
+	u, _ := url.Parse(link)
+	if u.Query().Get("tenant") != "A" {
+		t.Fatalf("the URL carries tenant %q", u.Query().Get("tenant"))
+	}
+	res := guest(c).Get(u.Path + "?" + u.RawQuery)
+	if res.Status != 200 || res.Body != string(png10) {
+		t.Fatalf("preview without the header = %d %s", res.Status, res.Body)
+	}
+	// only the preview is open: view still needs the header
+	guest(c).Get(base + d["id"].(string) + "/view").AssertStatus(400)
 }
