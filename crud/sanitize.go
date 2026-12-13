@@ -2,6 +2,7 @@ package crud
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +88,83 @@ func castTemporal(dbType string, v any) any {
 	return t.UTC().Format("2006-01-02T15:04:05.000000Z")
 }
 
+// castColumn is PHP's inferBuiltinCastFromColumnMeta + applyCasts for one value
+// of the main record, chosen by the declared database type in PHP's order:
+// bool / tinyint(1) -> boolean; timestamp, datetime, date -> castTemporal; int
+// types -> integer; float, double, real -> float; decimal, numeric -> float. NULL
+// is never cast (the caller skips it). `interval` and `point` also contain
+// "int" for PHP, which would cast them to 0 / 1; they are left as stored here.
+// A value that is not a number is left alone rather than turned into 0, so a
+// column declared by family only (a userstamp that holds a UUID, say) is safe.
+func castColumn(dbType string, v any) any {
+	kind := strings.ToLower(dbType)
+	switch {
+	case strings.Contains(kind, "bool"), strings.Contains(kind, "tinyint(1)"):
+		return castBool(v)
+	case strings.Contains(kind, "timestamp"), strings.Contains(kind, "datetime"), kind == "date":
+		return castTemporal(dbType, v)
+	case strings.Contains(kind, "int") && !strings.Contains(kind, "interval") && !strings.Contains(kind, "point"):
+		return castInt(v)
+	case strings.Contains(kind, "double"), strings.Contains(kind, "float"), strings.Contains(kind, "real"),
+		strings.Contains(kind, "decimal"), strings.Contains(kind, "numeric"):
+		return castFloat(v)
+	}
+	return v
+}
+
+// castBool is RecordApiResponseService::castToBoolean.
+func castBool(v any) any {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case int:
+		return x != 0
+	case int64:
+		return x != 0
+	case float64:
+		return x != 0
+	case string:
+		switch strings.ToLower(strings.TrimSpace(x)) {
+		case "true", "t", "yes", "y", "on", "1":
+			return true
+		case "false", "f", "no", "n", "off", "0", "":
+			return false
+		}
+		return true
+	}
+	return v
+}
+
+func castInt(v any) any {
+	switch x := v.(type) {
+	case float64:
+		return int64(x)
+	case string:
+		s := strings.TrimSpace(x)
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			return int64(f)
+		}
+	case bool:
+		if x {
+			return int64(1)
+		}
+		return int64(0)
+	}
+	return v
+}
+
+func castFloat(v any) any {
+	if x, ok := v.(string); ok {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
+			return f
+		}
+	}
+	return v
+}
+
 var storedLayouts = []string{
 	"2006-01-02 15:04:05.999999999-07", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05.999999999Z07:00",
 	"2006-01-02T15:04:05.999999999Z07:00", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02",
@@ -122,13 +200,10 @@ func present(table *schema.TableSchema, row map[string]any, castTimes bool) map[
 		return nil
 	}
 	for _, col := range table.Columns() {
-		if col.Type == schema.TypeTemporal {
-			if v, ok := row[col.Name]; ok && v != nil && castTimes {
-				row[col.Name] = castTemporal(table.ColumnInfoOf(col.Name).DBType, v)
-			}
-			continue
-		}
 		if col.Type != schema.TypeJSON {
+			if v, ok := row[col.Name]; ok && v != nil && castTimes {
+				row[col.Name] = castColumn(table.ColumnInfoOf(col.Name).DBType, v)
+			}
 			continue
 		}
 		text, ok := row[col.Name].(string)
