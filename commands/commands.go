@@ -97,7 +97,7 @@ type Scheduled struct {
 func Schedule(e *Env, s *schedule.Schedule) {
 	for _, c := range e.Scheduled() {
 		active := c.Active
-		s.Command(c.Command, "--force").Daily().WithoutOverlapping().
+		s.Command(c.Command, "--force").Daily().WithoutOverlapping().Blocking().
 			Skip(func(context.Context) (bool, error) { return !active, nil })
 	}
 }

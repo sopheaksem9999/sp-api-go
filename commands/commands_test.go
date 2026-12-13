@@ -509,3 +509,53 @@ func TestACleanupWhoseModuleIsOffIsNotScheduledToFail(t *testing.T) {
 		t.Errorf("active = %v", active)
 	}
 }
+
+// The schedule is not only built: when the clock reaches the daily slot,
+// `schedule:run` of a running application executes the three cleanups, which
+// delete what is past retention and keep the rest.
+func TestScheduleRunExecutesTheDueCleanups(t *testing.T) {
+	c := newApp(t, map[string]string{
+		"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "true", "SP_LARAVEL_API_AUDIT_LOG_RETENTION_DAYS": "30",
+		"SP_LARAVEL_API_WEBHOOKS_ENABLED": "true", "SP_LARAVEL_API_WEBHOOKS_RETENTION_DAYS": "7",
+	})
+	testapp.CreateAuditTable(t, c, false)
+	testapp.CreateWebhookTables(t, c, false)
+	midnight := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) string { return midnight.Add(-d).Format("2006-01-02 15:04:05") }
+	for _, age := range []time.Duration{90 * 24 * time.Hour, 60 * 24 * time.Hour, time.Hour} {
+		exec(t, c, "insert into sp_audit_logs (event, entity_type, created_at, updated_at) values (?, ?, ?, ?)", "created", "accounts", at(age), at(age))
+		exec(t, c, "insert into sp_webhook_deliveries (endpoint_id, event, payload, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?)", "1", "created", "{}", "success", at(age), at(age))
+	}
+	expired, kept := at(3*24*time.Hour), midnight.Add(time.Hour).Format("2006-01-02 15:04:05")
+	for _, row := range []struct{ path, timeout string }{{"gone", expired}, {"stays", kept}} {
+		exec(t, c, `insert into sp_attachments (disk, path, filename, mime_type, size, visibility, temp_timeout, created_at, updated_at)
+			values ('local', ?, 'a.txt', 'text/plain', 3, 'temp_private', ?, ?, ?)`, "tmp/"+row.path, row.timeout, at(5*24*time.Hour), at(5*24*time.Hour))
+	}
+
+	// outside the daily slot nothing is due
+	c.TravelTo(midnight.Add(-time.Minute))
+	r := c.Command("schedule:run").AssertSuccessful()
+	if !strings.Contains(r.Stdout+r.Stderr, "No scheduled tasks are due") || count(t, c, "sp_audit_logs") != 3 {
+		t.Fatalf("before midnight: %s", r.Stdout+r.Stderr)
+	}
+
+	c.TravelTo(midnight)
+	r = c.Command("schedule:run").AssertSuccessful()
+	out := r.Stdout + r.Stderr
+	for _, name := range []string{"sp-api:clean-audit-logs", "sp-api:clean-temp-attachments", "sp-api:clean-webhook-deliveries"} {
+		if !strings.Contains(out, name) {
+			t.Errorf("schedule:run did not run %s:\n%s", name, out)
+		}
+	}
+	// the one inside retention stays; the temp cleanup itself audits its deletion
+	left, err := db.Table("sp_audit_logs").Where("event", "=", "created").Count(c.Context())
+	if err != nil || left != 1 {
+		t.Errorf("created audit rows left = %d (%v), want the one inside retention", left, err)
+	}
+	if n := count(t, c, "sp_webhook_deliveries"); n != 1 {
+		t.Errorf("deliveries left = %d, want the one inside retention", n)
+	}
+	if n := count(t, c, "sp_attachments"); n != 1 {
+		t.Errorf("temp attachments left = %d, want the one whose timeout is ahead", n)
+	}
+}
