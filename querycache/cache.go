@@ -149,6 +149,10 @@ func (s *Service) namespace(table, tenantKey string) string {
 	return fmt.Sprintf("%sns:table:%s:tenant:%s", s.opts.Prefix+":", table, tenantKey)
 }
 
+// Namespace is the cache key that holds a table's namespace version (for the
+// cache:status command; the tenant segment is TenantKey's).
+func (s *Service) Namespace(table, tenantKey string) string { return s.namespace(table, tenantKey) }
+
 // Version reads a table's namespace version (1 until the first bump).
 func (s *Service) Version(ctx context.Context, table, tenantKey string) (int64, error) {
 	if st := statsOf(ctx); st != nil {

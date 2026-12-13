@@ -110,7 +110,7 @@ func (c *Core) CheckFolder(ctx context.Context, caller crud.Caller, folderID str
 	if strings.TrimSpace(folderID) == "" || !c.Settings.ValidateFolder {
 		return nil
 	}
-	if IsUUID(folderID) {
+	if c.ValidID(folderID) {
 		rows, err := c.rows(ctx, caller, FoldersTable, crud.RowsQuery{Equal: map[string]any{"id": strings.ToLower(folderID)}, Limit: 1})
 		if err != nil {
 			return err

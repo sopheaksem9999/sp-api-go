@@ -1,0 +1,253 @@
+column|sp_attachment_folders|001|id|uuid||NO|
+column|sp_attachment_folders|002|org_id|character varying|255|YES|
+column|sp_attachment_folders|003|name|character varying|255|NO|
+column|sp_attachment_folders|004|parent_id|uuid||YES|
+column|sp_attachment_folders|005|scope|character varying|255|NO|'internal'::character varying
+column|sp_attachment_folders|006|visibility|character varying|255|NO|'private'::character varying
+column|sp_attachment_folders|007|owner_type|character varying|255|YES|
+column|sp_attachment_folders|008|owner_id|character varying|255|YES|
+column|sp_attachment_folders|009|metadata|json||YES|
+column|sp_attachment_folders|010|created_at|timestamp without time zone||YES|
+column|sp_attachment_folders|011|updated_at|timestamp without time zone||YES|
+column|sp_attachment_links|001|id|bigint||NO|nextval
+column|sp_attachment_links|002|org_id|character varying|255|YES|
+column|sp_attachment_links|003|attachment_id|uuid||NO|
+column|sp_attachment_links|004|record_id|character varying|255|NO|
+column|sp_attachment_links|005|record_type|character varying|255|NO|
+column|sp_attachment_links|006|collection_name|character varying|255|YES|
+column|sp_attachment_links|007|created_at|timestamp without time zone||YES|
+column|sp_attachment_links|008|updated_at|timestamp without time zone||YES|
+column|sp_attachments|001|id|uuid||NO|
+column|sp_attachments|002|org_id|character varying|255|YES|
+column|sp_attachments|003|folder_id|uuid||YES|
+column|sp_attachments|004|title|character varying|255|YES|
+column|sp_attachments|005|caption|text||YES|
+column|sp_attachments|006|disk|character varying|255|NO|
+column|sp_attachments|007|path|character varying|255|NO|
+column|sp_attachments|008|filename|character varying|255|NO|
+column|sp_attachments|009|mime_type|character varying|255|NO|
+column|sp_attachments|010|size|bigint||NO|
+column|sp_attachments|011|visibility|character varying|255|NO|'private'::character varying
+column|sp_attachments|012|temp_timeout|timestamp without time zone||YES|
+column|sp_attachments|013|created_at|timestamp without time zone||YES|
+column|sp_attachments|014|updated_at|timestamp without time zone||YES|
+column|sp_audit_logs|001|id|uuid||NO|
+column|sp_audit_logs|002|org_id|character varying|255|YES|
+column|sp_audit_logs|003|entity_name|character varying|255|YES|
+column|sp_audit_logs|004|entity_type|character varying|255|YES|
+column|sp_audit_logs|005|entity_id|character varying|191|YES|
+column|sp_audit_logs|006|user_id|character varying|191|YES|
+column|sp_audit_logs|007|event|character varying|255|YES|
+column|sp_audit_logs|008|title|character varying|255|YES|
+column|sp_audit_logs|009|subject|character varying|255|YES|
+column|sp_audit_logs|010|recap|text||YES|
+column|sp_audit_logs|011|old_data|json||YES|
+column|sp_audit_logs|012|new_data|json||YES|
+column|sp_audit_logs|013|metadata|json||YES|
+column|sp_audit_logs|014|created_at|timestamp without time zone||YES|
+column|sp_audit_logs|015|updated_at|timestamp without time zone||YES|
+column|sp_audit_logs|016|ip_address|character varying|255|YES|
+column|sp_audit_logs|017|user_agent|character varying|255|YES|
+column|sp_audit_logs|018|request_id|character varying|255|YES|
+column|sp_model_has_roles|001|id|uuid||NO|
+column|sp_model_has_roles|002|model_type|character varying|191|NO|
+column|sp_model_has_roles|003|model_id|character varying|191|NO|
+column|sp_model_has_roles|004|role_id|uuid||NO|
+column|sp_model_has_roles|005|org_id|character varying|191|YES|
+column|sp_model_has_roles|006|created_at|timestamp without time zone||YES|
+column|sp_model_has_roles|007|updated_at|timestamp without time zone||YES|
+column|sp_model_permissions|001|id|uuid||NO|
+column|sp_model_permissions|002|model_type|character varying|191|NO|
+column|sp_model_permissions|003|model_id|character varying|191|NO|
+column|sp_model_permissions|004|permission_id|uuid||NO|
+column|sp_model_permissions|005|org_id|character varying|191|YES|
+column|sp_model_permissions|006|created_at|timestamp without time zone||YES|
+column|sp_model_permissions|007|updated_at|timestamp without time zone||YES|
+column|sp_permissions|001|id|uuid||NO|
+column|sp_permissions|002|name|character varying|191|NO|
+column|sp_permissions|003|group|character varying|255|YES|
+column|sp_permissions|004|guard_name|character varying|255|NO|
+column|sp_permissions|005|description|text||YES|
+column|sp_permissions|006|created_at|timestamp without time zone||YES|
+column|sp_permissions|007|updated_at|timestamp without time zone||YES|
+column|sp_role_permissions|001|id|uuid||NO|
+column|sp_role_permissions|002|role_id|uuid||NO|
+column|sp_role_permissions|003|permission_id|uuid||NO|
+column|sp_role_permissions|004|org_id|character varying|191|YES|
+column|sp_role_permissions|005|created_at|timestamp without time zone||YES|
+column|sp_role_permissions|006|updated_at|timestamp without time zone||YES|
+column|sp_roles|001|id|uuid||NO|
+column|sp_roles|002|org_id|character varying|191|YES|
+column|sp_roles|003|name|character varying|255|NO|
+column|sp_roles|004|key|character varying|191|YES|
+column|sp_roles|005|guard_name|character varying|255|NO|
+column|sp_roles|006|description|text||YES|
+column|sp_roles|007|is_system|boolean||YES|false
+column|sp_roles|008|is_master|boolean||YES|false
+column|sp_roles|009|is_default|boolean||YES|false
+column|sp_roles|010|created_at|timestamp without time zone||YES|
+column|sp_roles|011|updated_at|timestamp without time zone||YES|
+column|sp_webhook_deliveries|001|id|uuid||NO|
+column|sp_webhook_deliveries|002|org_id|character varying|255|YES|
+column|sp_webhook_deliveries|003|endpoint_id|uuid||NO|
+column|sp_webhook_deliveries|004|event|character varying|255|NO|
+column|sp_webhook_deliveries|005|payload|json||NO|
+column|sp_webhook_deliveries|006|response_status|integer||YES|
+column|sp_webhook_deliveries|007|response_body|text||YES|
+column|sp_webhook_deliveries|008|status|character varying|255|NO|'pending'::character varying
+column|sp_webhook_deliveries|009|created_at|timestamp without time zone||YES|
+column|sp_webhook_deliveries|010|updated_at|timestamp without time zone||YES|
+column|sp_webhook_endpoints|001|id|uuid||NO|
+column|sp_webhook_endpoints|002|org_id|character varying|255|YES|
+column|sp_webhook_endpoints|003|name|character varying|255|NO|
+column|sp_webhook_endpoints|004|url|character varying|255|NO|
+column|sp_webhook_endpoints|005|secret|character varying|255|NO|
+column|sp_webhook_endpoints|006|is_active|boolean||NO|true
+column|sp_webhook_endpoints|007|created_at|timestamp without time zone||YES|
+column|sp_webhook_endpoints|008|updated_at|timestamp without time zone||YES|
+column|sp_webhook_subscriptions|001|id|uuid||NO|
+column|sp_webhook_subscriptions|002|org_id|character varying|255|YES|
+column|sp_webhook_subscriptions|003|endpoint_id|uuid||NO|
+column|sp_webhook_subscriptions|004|table_name|character varying|255|NO|
+column|sp_webhook_subscriptions|005|event|character varying|255|NO|
+column|sp_webhook_subscriptions|006|created_at|timestamp without time zone||YES|
+column|sp_webhook_subscriptions|007|updated_at|timestamp without time zone||YES|
+constraint|sp_attachment_folders|sp_document_folders_id_not_null|NOT NULL id
+constraint|sp_attachment_folders|sp_document_folders_name_not_null|NOT NULL name
+constraint|sp_attachment_folders|sp_document_folders_pkey|PRIMARY KEY (id)
+constraint|sp_attachment_folders|sp_document_folders_scope_not_null|NOT NULL scope
+constraint|sp_attachment_folders|sp_document_folders_visibility_not_null|NOT NULL visibility
+constraint|sp_attachment_links|sp_attachment_links_attachment_id_not_null|NOT NULL attachment_id
+constraint|sp_attachment_links|sp_attachment_links_id_not_null|NOT NULL id
+constraint|sp_attachment_links|sp_attachment_links_pkey|PRIMARY KEY (id)
+constraint|sp_attachment_links|sp_attachment_links_record_id_not_null|NOT NULL record_id
+constraint|sp_attachment_links|sp_attachment_links_record_type_not_null|NOT NULL record_type
+constraint|sp_attachments|sp_attachments_disk_not_null|NOT NULL disk
+constraint|sp_attachments|sp_attachments_filename_not_null|NOT NULL filename
+constraint|sp_attachments|sp_attachments_id_not_null|NOT NULL id
+constraint|sp_attachments|sp_attachments_mime_type_not_null|NOT NULL mime_type
+constraint|sp_attachments|sp_attachments_path_not_null|NOT NULL path
+constraint|sp_attachments|sp_attachments_pkey|PRIMARY KEY (id)
+constraint|sp_attachments|sp_attachments_size_not_null|NOT NULL size
+constraint|sp_attachments|sp_attachments_visibility_check|CHECK (((visibility)::text = ANY ((ARRAY['private'::character varying, 'public'::character varying, 'temp_private'::character varying, 'temp_public'::character varying])::text[])))
+constraint|sp_attachments|sp_attachments_visibility_not_null|NOT NULL visibility
+constraint|sp_audit_logs|sp_audit_logs_id_not_null|NOT NULL id
+constraint|sp_audit_logs|sp_audit_logs_pkey|PRIMARY KEY (id)
+constraint|sp_model_has_roles|sp_model_has_roles_id_not_null|NOT NULL id
+constraint|sp_model_has_roles|sp_model_has_roles_model_id_not_null|NOT NULL model_id
+constraint|sp_model_has_roles|sp_model_has_roles_model_type_not_null|NOT NULL model_type
+constraint|sp_model_has_roles|sp_model_has_roles_pkey|PRIMARY KEY (id)
+constraint|sp_model_has_roles|sp_model_has_roles_role_id_foreign|FOREIGN KEY (role_id) REFERENCES sp_roles(id) ON DELETE CASCADE
+constraint|sp_model_has_roles|sp_model_has_roles_role_id_not_null|NOT NULL role_id
+constraint|sp_model_has_roles|sp_model_has_roles_unique|UNIQUE (model_type, model_id, role_id, org_id)
+constraint|sp_model_permissions|sp_model_permissions_id_not_null|NOT NULL id
+constraint|sp_model_permissions|sp_model_permissions_model_id_not_null|NOT NULL model_id
+constraint|sp_model_permissions|sp_model_permissions_model_type_not_null|NOT NULL model_type
+constraint|sp_model_permissions|sp_model_permissions_permission_id_foreign|FOREIGN KEY (permission_id) REFERENCES sp_permissions(id) ON DELETE CASCADE
+constraint|sp_model_permissions|sp_model_permissions_permission_id_not_null|NOT NULL permission_id
+constraint|sp_model_permissions|sp_model_permissions_pkey|PRIMARY KEY (id)
+constraint|sp_model_permissions|sp_model_permissions_unique|UNIQUE (model_type, model_id, permission_id, org_id)
+constraint|sp_permissions|sp_permissions_guard_name_not_null|NOT NULL guard_name
+constraint|sp_permissions|sp_permissions_id_not_null|NOT NULL id
+constraint|sp_permissions|sp_permissions_name_not_null|NOT NULL name
+constraint|sp_permissions|sp_permissions_name_unique|UNIQUE (name)
+constraint|sp_permissions|sp_permissions_pkey|PRIMARY KEY (id)
+constraint|sp_role_permissions|sp_role_permissions_id_not_null|NOT NULL id
+constraint|sp_role_permissions|sp_role_permissions_permission_id_foreign|FOREIGN KEY (permission_id) REFERENCES sp_permissions(id) ON DELETE CASCADE
+constraint|sp_role_permissions|sp_role_permissions_permission_id_not_null|NOT NULL permission_id
+constraint|sp_role_permissions|sp_role_permissions_pkey|PRIMARY KEY (id)
+constraint|sp_role_permissions|sp_role_permissions_role_id_foreign|FOREIGN KEY (role_id) REFERENCES sp_roles(id) ON DELETE CASCADE
+constraint|sp_role_permissions|sp_role_permissions_role_id_not_null|NOT NULL role_id
+constraint|sp_role_permissions|sp_role_permissions_unique|UNIQUE (role_id, permission_id, org_id)
+constraint|sp_roles|sp_roles_guard_name_not_null|NOT NULL guard_name
+constraint|sp_roles|sp_roles_id_not_null|NOT NULL id
+constraint|sp_roles|sp_roles_key_tenant_unique|UNIQUE (key, org_id)
+constraint|sp_roles|sp_roles_name_not_null|NOT NULL name
+constraint|sp_roles|sp_roles_pkey|PRIMARY KEY (id)
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_endpoint_id_not_null|NOT NULL endpoint_id
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_event_not_null|NOT NULL event
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_id_not_null|NOT NULL id
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_payload_not_null|NOT NULL payload
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_pkey|PRIMARY KEY (id)
+constraint|sp_webhook_deliveries|sp_webhook_deliveries_status_not_null|NOT NULL status
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_id_not_null|NOT NULL id
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_is_active_not_null|NOT NULL is_active
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_name_not_null|NOT NULL name
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_pkey|PRIMARY KEY (id)
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_secret_not_null|NOT NULL secret
+constraint|sp_webhook_endpoints|sp_webhook_endpoints_url_not_null|NOT NULL url
+constraint|sp_webhook_subscriptions|sp_webhook_subscriptions_endpoint_id_not_null|NOT NULL endpoint_id
+constraint|sp_webhook_subscriptions|sp_webhook_subscriptions_event_not_null|NOT NULL event
+constraint|sp_webhook_subscriptions|sp_webhook_subscriptions_id_not_null|NOT NULL id
+constraint|sp_webhook_subscriptions|sp_webhook_subscriptions_pkey|PRIMARY KEY (id)
+constraint|sp_webhook_subscriptions|sp_webhook_subscriptions_table_name_not_null|NOT NULL table_name
+index|sp_attachment_folders|sp_document_folders_org_id_index|CREATE INDEX sp_document_folders_org_id_index ON public.sp_attachment_folders USING btree (org_id)
+index|sp_attachment_folders|sp_document_folders_owner_id_index|CREATE INDEX sp_document_folders_owner_id_index ON public.sp_attachment_folders USING btree (owner_id)
+index|sp_attachment_folders|sp_document_folders_owner_type_index|CREATE INDEX sp_document_folders_owner_type_index ON public.sp_attachment_folders USING btree (owner_type)
+index|sp_attachment_folders|sp_document_folders_parent_id_index|CREATE INDEX sp_document_folders_parent_id_index ON public.sp_attachment_folders USING btree (parent_id)
+index|sp_attachment_folders|sp_document_folders_pkey|CREATE UNIQUE INDEX sp_document_folders_pkey ON public.sp_attachment_folders USING btree (id)
+index|sp_attachment_folders|sp_document_folders_scope_index|CREATE INDEX sp_document_folders_scope_index ON public.sp_attachment_folders USING btree (scope)
+index|sp_attachment_folders|sp_document_folders_visibility_index|CREATE INDEX sp_document_folders_visibility_index ON public.sp_attachment_folders USING btree (visibility)
+index|sp_attachment_links|sp_attachment_links_attachment_id_index|CREATE INDEX sp_attachment_links_attachment_id_index ON public.sp_attachment_links USING btree (attachment_id)
+index|sp_attachment_links|sp_attachment_links_collection_name_index|CREATE INDEX sp_attachment_links_collection_name_index ON public.sp_attachment_links USING btree (collection_name)
+index|sp_attachment_links|sp_attachment_links_org_id_index|CREATE INDEX sp_attachment_links_org_id_index ON public.sp_attachment_links USING btree (org_id)
+index|sp_attachment_links|sp_attachment_links_pkey|CREATE UNIQUE INDEX sp_attachment_links_pkey ON public.sp_attachment_links USING btree (id)
+index|sp_attachment_links|sp_attachment_links_record_id_index|CREATE INDEX sp_attachment_links_record_id_index ON public.sp_attachment_links USING btree (record_id)
+index|sp_attachment_links|sp_attachment_links_record_type_index|CREATE INDEX sp_attachment_links_record_type_index ON public.sp_attachment_links USING btree (record_type)
+index|sp_attachment_links|sp_attachment_links_record_type_record_id_collection_name_index|CREATE INDEX sp_attachment_links_record_type_record_id_collection_name_index ON public.sp_attachment_links USING btree (record_type, record_id, collection_name)
+index|sp_attachments|sp_attachments_folder_id_index|CREATE INDEX sp_attachments_folder_id_index ON public.sp_attachments USING btree (folder_id)
+index|sp_attachments|sp_attachments_org_id_index|CREATE INDEX sp_attachments_org_id_index ON public.sp_attachments USING btree (org_id)
+index|sp_attachments|sp_attachments_pkey|CREATE UNIQUE INDEX sp_attachments_pkey ON public.sp_attachments USING btree (id)
+index|sp_attachments|sp_attachments_temp_timeout_index|CREATE INDEX sp_attachments_temp_timeout_index ON public.sp_attachments USING btree (temp_timeout)
+index|sp_audit_logs|sp_audit_logs_created_at_index|CREATE INDEX sp_audit_logs_created_at_index ON public.sp_audit_logs USING btree (created_at)
+index|sp_audit_logs|sp_audit_logs_entity_type_entity_id_index|CREATE INDEX sp_audit_logs_entity_type_entity_id_index ON public.sp_audit_logs USING btree (entity_type, entity_id)
+index|sp_audit_logs|sp_audit_logs_event_index|CREATE INDEX sp_audit_logs_event_index ON public.sp_audit_logs USING btree (event)
+index|sp_audit_logs|sp_audit_logs_org_id_index|CREATE INDEX sp_audit_logs_org_id_index ON public.sp_audit_logs USING btree (org_id)
+index|sp_audit_logs|sp_audit_logs_pkey|CREATE UNIQUE INDEX sp_audit_logs_pkey ON public.sp_audit_logs USING btree (id)
+index|sp_audit_logs|sp_audit_logs_user_id_index|CREATE INDEX sp_audit_logs_user_id_index ON public.sp_audit_logs USING btree (user_id)
+index|sp_model_has_roles|sp_model_has_roles_model_type_model_id_index|CREATE INDEX sp_model_has_roles_model_type_model_id_index ON public.sp_model_has_roles USING btree (model_type, model_id)
+index|sp_model_has_roles|sp_model_has_roles_org_id_index|CREATE INDEX sp_model_has_roles_org_id_index ON public.sp_model_has_roles USING btree (org_id)
+index|sp_model_has_roles|sp_model_has_roles_pkey|CREATE UNIQUE INDEX sp_model_has_roles_pkey ON public.sp_model_has_roles USING btree (id)
+index|sp_model_has_roles|sp_model_has_roles_role_id_index|CREATE INDEX sp_model_has_roles_role_id_index ON public.sp_model_has_roles USING btree (role_id)
+index|sp_model_has_roles|sp_model_has_roles_unique|CREATE UNIQUE INDEX sp_model_has_roles_unique ON public.sp_model_has_roles USING btree (model_type, model_id, role_id, org_id)
+index|sp_model_permissions|sp_model_permissions_model_type_model_id_index|CREATE INDEX sp_model_permissions_model_type_model_id_index ON public.sp_model_permissions USING btree (model_type, model_id)
+index|sp_model_permissions|sp_model_permissions_org_id_index|CREATE INDEX sp_model_permissions_org_id_index ON public.sp_model_permissions USING btree (org_id)
+index|sp_model_permissions|sp_model_permissions_pkey|CREATE UNIQUE INDEX sp_model_permissions_pkey ON public.sp_model_permissions USING btree (id)
+index|sp_model_permissions|sp_model_permissions_unique|CREATE UNIQUE INDEX sp_model_permissions_unique ON public.sp_model_permissions USING btree (model_type, model_id, permission_id, org_id)
+index|sp_permissions|sp_permissions_group_index|CREATE INDEX sp_permissions_group_index ON public.sp_permissions USING btree ("group")
+index|sp_permissions|sp_permissions_guard_name_name_index|CREATE INDEX sp_permissions_guard_name_name_index ON public.sp_permissions USING btree (guard_name, name)
+index|sp_permissions|sp_permissions_name_unique|CREATE UNIQUE INDEX sp_permissions_name_unique ON public.sp_permissions USING btree (name)
+index|sp_permissions|sp_permissions_pkey|CREATE UNIQUE INDEX sp_permissions_pkey ON public.sp_permissions USING btree (id)
+index|sp_role_permissions|sp_role_permissions_org_id_index|CREATE INDEX sp_role_permissions_org_id_index ON public.sp_role_permissions USING btree (org_id)
+index|sp_role_permissions|sp_role_permissions_pkey|CREATE UNIQUE INDEX sp_role_permissions_pkey ON public.sp_role_permissions USING btree (id)
+index|sp_role_permissions|sp_role_permissions_unique|CREATE UNIQUE INDEX sp_role_permissions_unique ON public.sp_role_permissions USING btree (role_id, permission_id, org_id)
+index|sp_roles|sp_roles_guard_name_name_index|CREATE INDEX sp_roles_guard_name_name_index ON public.sp_roles USING btree (guard_name, name)
+index|sp_roles|sp_roles_is_default_index|CREATE INDEX sp_roles_is_default_index ON public.sp_roles USING btree (is_default)
+index|sp_roles|sp_roles_key_tenant_unique|CREATE UNIQUE INDEX sp_roles_key_tenant_unique ON public.sp_roles USING btree (key, org_id)
+index|sp_roles|sp_roles_name_index|CREATE INDEX sp_roles_name_index ON public.sp_roles USING btree (name)
+index|sp_roles|sp_roles_pkey|CREATE UNIQUE INDEX sp_roles_pkey ON public.sp_roles USING btree (id)
+index|sp_webhook_deliveries|sp_webhook_deliveries_endpoint_id_index|CREATE INDEX sp_webhook_deliveries_endpoint_id_index ON public.sp_webhook_deliveries USING btree (endpoint_id)
+index|sp_webhook_deliveries|sp_webhook_deliveries_event_index|CREATE INDEX sp_webhook_deliveries_event_index ON public.sp_webhook_deliveries USING btree (event)
+index|sp_webhook_deliveries|sp_webhook_deliveries_org_id_index|CREATE INDEX sp_webhook_deliveries_org_id_index ON public.sp_webhook_deliveries USING btree (org_id)
+index|sp_webhook_deliveries|sp_webhook_deliveries_pkey|CREATE UNIQUE INDEX sp_webhook_deliveries_pkey ON public.sp_webhook_deliveries USING btree (id)
+index|sp_webhook_deliveries|sp_webhook_deliveries_status_index|CREATE INDEX sp_webhook_deliveries_status_index ON public.sp_webhook_deliveries USING btree (status)
+index|sp_webhook_endpoints|sp_webhook_endpoints_org_id_index|CREATE INDEX sp_webhook_endpoints_org_id_index ON public.sp_webhook_endpoints USING btree (org_id)
+index|sp_webhook_endpoints|sp_webhook_endpoints_pkey|CREATE UNIQUE INDEX sp_webhook_endpoints_pkey ON public.sp_webhook_endpoints USING btree (id)
+index|sp_webhook_subscriptions|sp_webhook_subscriptions_endpoint_id_index|CREATE INDEX sp_webhook_subscriptions_endpoint_id_index ON public.sp_webhook_subscriptions USING btree (endpoint_id)
+index|sp_webhook_subscriptions|sp_webhook_subscriptions_event_index|CREATE INDEX sp_webhook_subscriptions_event_index ON public.sp_webhook_subscriptions USING btree (event)
+index|sp_webhook_subscriptions|sp_webhook_subscriptions_org_id_index|CREATE INDEX sp_webhook_subscriptions_org_id_index ON public.sp_webhook_subscriptions USING btree (org_id)
+index|sp_webhook_subscriptions|sp_webhook_subscriptions_pkey|CREATE UNIQUE INDEX sp_webhook_subscriptions_pkey ON public.sp_webhook_subscriptions USING btree (id)
+index|sp_webhook_subscriptions|sp_webhook_subscriptions_table_name_index|CREATE INDEX sp_webhook_subscriptions_table_name_index ON public.sp_webhook_subscriptions USING btree (table_name)
+sequence|sp_attachment_links_id_seq
+table|sp_attachment_folders
+table|sp_attachment_links
+table|sp_attachments
+table|sp_audit_logs
+table|sp_model_has_roles
+table|sp_model_permissions
+table|sp_permissions
+table|sp_role_permissions
+table|sp_roles
+table|sp_webhook_deliveries
+table|sp_webhook_endpoints
+table|sp_webhook_subscriptions

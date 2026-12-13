@@ -26,6 +26,10 @@ type ImageSize struct {
 type Settings struct {
 	AppKey string // APP_KEY, used as configured (PHP hashes with the raw `base64:...` string)
 
+	// UUIDKeys: the keys of sp_attachments and sp_attachment_folders are UUIDs
+	// (SP_API_ID_TYPE=uuid); otherwise auto-incrementing integers. PHP's
+	// migration and config follow record.id_type the same way.
+	UUIDKeys    bool
 	DiskPublic  string // SP_ATTACHMENTS_DISK_PUBLIC: the disk of `public` and `temp_public` files
 	DiskPrivate string // SP_ATTACHMENTS_DISK_PRIVATE: the disk of `private` and `temp_private` files
 
@@ -69,6 +73,7 @@ type Settings struct {
 // ReadSettings reads the module settings.
 func ReadSettings(env *config.Env) Settings {
 	s := Settings{
+		UUIDKeys:    strings.EqualFold(env.String("SP_API_ID_TYPE", "integer"), "uuid"),
 		AppKey:      env.String("APP_KEY", ""),
 		DiskPublic:  env.String("SP_ATTACHMENTS_DISK_PUBLIC", "public"),
 		DiskPrivate: env.String("SP_ATTACHMENTS_DISK_PRIVATE", "local"),

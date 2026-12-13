@@ -87,11 +87,27 @@ func CreateTables(t testing.TB, client *laraveltest.Client) {
 	}
 }
 
+// dropMigrated removes tables the package migrations already created on the
+// client's database, so a fixture can create its own variant of them.
+func dropMigrated(t testing.TB, ctx context.Context, tables ...string) {
+	t.Helper()
+	suffix := ""
+	if db.From(ctx).Dialect() == db.Postgres {
+		suffix = " cascade"
+	}
+	for _, name := range tables {
+		if _, err := db.From(ctx).Exec(ctx, "drop table if exists "+name+suffix); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // CreatePermissionTables creates the built-in permission tables (PHP layout,
 // without the tenant column).
 func CreatePermissionTables(t testing.TB, client *laraveltest.Client) {
 	t.Helper()
 	ctx := client.Context()
+	dropMigrated(t, ctx, "sp_model_permissions", "sp_model_has_roles", "sp_role_permissions", "sp_roles", "sp_permissions")
 	id, ts := "integer primary key autoincrement", "timestamp"
 	if db.From(ctx).Dialect() == db.Postgres {
 		id = "bigserial primary key"
@@ -133,6 +149,7 @@ func idAndTypes(ctx context.Context, uuidKeys bool) (id, ts, js, str string) {
 func CreateAuditTable(t testing.TB, client *laraveltest.Client, uuidKeys bool) {
 	t.Helper()
 	ctx := client.Context()
+	dropMigrated(t, ctx, "sp_audit_logs")
 	id, ts, js, str := idAndTypes(ctx, uuidKeys)
 	ddl := `create table sp_audit_logs (id ` + id + `, tenant_id ` + str + `, entity_name ` + str + `, entity_type ` + str + `,
 		entity_id ` + str + `, user_id ` + str + `, event ` + str + `, title ` + str + `, subject ` + str + `, recap text,
@@ -147,6 +164,7 @@ func CreateAuditTable(t testing.TB, client *laraveltest.Client, uuidKeys bool) {
 func CreateWebhookTables(t testing.TB, client *laraveltest.Client, uuidKeys bool) {
 	t.Helper()
 	ctx := client.Context()
+	dropMigrated(t, ctx, "sp_webhook_deliveries", "sp_webhook_subscriptions", "sp_webhook_endpoints")
 	id, ts, js, str := idAndTypes(ctx, uuidKeys)
 	boolean := "boolean"
 	for _, ddl := range []string{
@@ -170,6 +188,7 @@ func CreateWebhookTables(t testing.TB, client *laraveltest.Client, uuidKeys bool
 func CreateAttachmentTables(t testing.TB, client *laraveltest.Client, tenant bool) {
 	t.Helper()
 	ctx := client.Context()
+	dropMigrated(t, ctx, "sp_attachment_links", "sp_attachments", "sp_attachment_folders")
 	uuid, ts, js, str := idAndTypes(ctx, true)
 	link, _, _, _ := idAndTypes(ctx, false)
 	tc := ""

@@ -261,7 +261,10 @@ func integer(v any) (int64, bool) {
 
 func (a *attCall) uuid(key string) (string, error) {
 	raw, ok := a.args[key].(string)
-	if !ok || len(raw) != 36 || !attachments.IsUUID(raw) {
+	if !ok || !a.s.Files.ValidID(raw) {
+		if a.s.Files != nil && !a.s.Files.Settings.UUIDKeys {
+			return "", invalid("%s must be a valid integer id", key)
+		}
 		return "", invalid("%s must be a valid UUID", key)
 	}
 	return strings.ToLower(raw), nil

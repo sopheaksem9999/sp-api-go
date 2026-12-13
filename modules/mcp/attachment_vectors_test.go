@@ -186,7 +186,7 @@ func TestMcpAttachmentVectors(t *testing.T) {
 
 func runVector(t *testing.T, file *vectorFile, v vector) {
 	env := map[string]string{
-		"APP_KEY": vectorKey, "QUEUE_CONNECTION": "sync", "SP_LARAVEL_API_AUDIT_LOG_ENABLED": "false",
+		"APP_KEY": vectorKey, "QUEUE_CONNECTION": "sync", "SP_LARAVEL_API_AUDIT_LOG_ENABLED": "false", "SP_API_ID_TYPE": "uuid",
 		"SP_ENABLE_TENANT_ID": strconv.FormatBool(file.Settings.Tenancy), "SP_RECORD_MCP_ENABLED": "true",
 		"SP_MCP_READ_ONLY": strconv.FormatBool(file.Settings.ReadOnly), "SP_MCP_MODE": "all",
 		// The oversize-base64 vectors are about the tool's bound, not the body limit.

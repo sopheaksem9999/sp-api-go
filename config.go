@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/config"
 
+	"github.com/sopheak/sp-api-go/migrations"
 	"github.com/sopheak/sp-api-go/modules/attachments"
 	"github.com/sopheak/sp-api-go/modules/mcp"
 	"github.com/sopheak/sp-api-go/query"
@@ -44,18 +45,22 @@ type Config struct {
 	AuditExcludedAttrs  []string // SP_API_AUDIT_EXCLUDED_ATTRIBUTES (PHP audit.excluded_attributes)
 	AuditExcludedEvents []string // SP_API_AUDIT_EXCLUDED_EVENTS (PHP audit.excluded_events)
 	AuditDiffOnly       bool     // SP_LARAVEL_API_AUDIT_LOG_DIFF_ONLY
+	AuditRetentionDays  int      // SP_LARAVEL_API_AUDIT_LOG_RETENTION_DAYS (PHP audit.retention_days); 0 keeps entries forever
+	AuditArchive        bool     // SP_LARAVEL_API_AUDIT_LOG_ARCHIVE_ENABLED: PHP archives before deleting; Go does not, so the cleanup refuses to run
 
-	WebhooksEnabled      bool   // SP_LARAVEL_API_WEBHOOKS_ENABLED
-	WebhooksQueue        string // SP_LARAVEL_API_WEBHOOKS_QUEUE
-	WebhooksMaxPayload   int    // SP_LARAVEL_API_WEBHOOKS_MAX_PAYLOAD bytes
-	WebhooksAllowPrivate bool   // SP_LARAVEL_API_WEBHOOKS_ALLOW_PRIVATE_IPS (PHP webhooks.allow_private_ips)
-	WebhooksTenantRate   int    // SP_API_WEBHOOKS_TENANT_RATE: deliveries one tenant may dispatch per second before the rest are spaced out
+	WebhooksEnabled       bool   // SP_LARAVEL_API_WEBHOOKS_ENABLED
+	WebhooksQueue         string // SP_LARAVEL_API_WEBHOOKS_QUEUE
+	WebhooksMaxPayload    int    // SP_LARAVEL_API_WEBHOOKS_MAX_PAYLOAD bytes
+	WebhooksAllowPrivate  bool   // SP_LARAVEL_API_WEBHOOKS_ALLOW_PRIVATE_IPS (PHP webhooks.allow_private_ips)
+	WebhooksTenantRate    int    // SP_API_WEBHOOKS_TENANT_RATE: deliveries one tenant may dispatch per second before the rest are spaced out
+	WebhooksRetentionDays int    // SP_LARAVEL_API_WEBHOOKS_RETENTION_DAYS (Go only; PHP never prunes deliveries): clean-webhook-deliveries removes older ones; 0 keeps them
 
 	BroadcastEvents bool     // SP_BROADCAST_EVENTS
 	BroadcastTables []string // SP_BROADCAST_TABLES: empty means every table
 	BroadcastNow    bool     // SP_BROADCAST_NOW: publish synchronously (SendNow) instead of queueing
 
-	TenantColumn string // SP_API_TENANT_COLUMN: the tenant column of the built-in tables (PHP record.tenant_column)
+	TenantColumn     string // SP_API_TENANT_COLUMN: the tenant column of the built-in tables (PHP record.tenant_column)
+	TenantColumnType string // SP_API_TENANT_COLUMN_TYPE: string, integer, bigint or uuid, the cast of the PostgreSQL RLS policy (PHP record.tenant_column_type)
 
 	AppName  string // APP_NAME: the document title
 	AppURL   string // APP_URL: servers[0].url and the host the docs login may call
@@ -95,6 +100,7 @@ func ReadConfig(env *config.Env) Config {
 		CursorComposite:     env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
 		CursorBoundary:      env.Bool("SP_PAGINATION_CURSOR_BOUNDARY", true),
 		TenantColumn:        env.String("SP_API_TENANT_COLUMN", "tenant_id"),
+		TenantColumnType:    strings.ToLower(env.String("SP_API_TENANT_COLUMN_TYPE", "string")),
 		IDType:              strings.ToLower(env.String("SP_API_ID_TYPE", "integer")),
 		Debug:               isLocalEnv(env.String("APP_ENV", "production")),
 		CacheEnabled:        env.Bool("SP_LARAVEL_API_CACHE_API", false),
@@ -103,12 +109,15 @@ func ReadConfig(env *config.Env) Config {
 		AuditExcludedAttrs:  csv(env.String("SP_API_AUDIT_EXCLUDED_ATTRIBUTES", "password,remember_token,email_verified_at,created_at,updated_at,deleted_at")),
 		AuditExcludedEvents: csv(env.String("SP_API_AUDIT_EXCLUDED_EVENTS", "")),
 		AuditDiffOnly:       env.Bool("SP_LARAVEL_API_AUDIT_LOG_DIFF_ONLY", false),
+		AuditRetentionDays:  env.Int("SP_LARAVEL_API_AUDIT_LOG_RETENTION_DAYS", 365),
+		AuditArchive:        env.Bool("SP_LARAVEL_API_AUDIT_LOG_ARCHIVE_ENABLED", false),
 
-		WebhooksEnabled:      env.Bool("SP_LARAVEL_API_WEBHOOKS_ENABLED", false),
-		WebhooksQueue:        env.String("SP_LARAVEL_API_WEBHOOKS_QUEUE", "default"),
-		WebhooksMaxPayload:   env.Int("SP_LARAVEL_API_WEBHOOKS_MAX_PAYLOAD", 1048576),
-		WebhooksAllowPrivate: env.Bool("SP_LARAVEL_API_WEBHOOKS_ALLOW_PRIVATE_IPS", false),
-		WebhooksTenantRate:   env.Int("SP_API_WEBHOOKS_TENANT_RATE", 4),
+		WebhooksEnabled:       env.Bool("SP_LARAVEL_API_WEBHOOKS_ENABLED", false),
+		WebhooksQueue:         env.String("SP_LARAVEL_API_WEBHOOKS_QUEUE", "default"),
+		WebhooksMaxPayload:    env.Int("SP_LARAVEL_API_WEBHOOKS_MAX_PAYLOAD", 1048576),
+		WebhooksAllowPrivate:  env.Bool("SP_LARAVEL_API_WEBHOOKS_ALLOW_PRIVATE_IPS", false),
+		WebhooksTenantRate:    env.Int("SP_API_WEBHOOKS_TENANT_RATE", 4),
+		WebhooksRetentionDays: env.Int("SP_LARAVEL_API_WEBHOOKS_RETENTION_DAYS", 30),
 
 		BroadcastEvents:                 env.Bool("SP_BROADCAST_EVENTS", false),
 		BroadcastTables:                 csv(env.String("SP_BROADCAST_TABLES", "")),
@@ -162,6 +171,15 @@ func ownerColumns(raw string) []string {
 	return out
 }
 
+// MigrationSettings are the values the package migrations (PHP names) read.
+func (c Config) MigrationSettings() migrations.Settings {
+	s := migrations.Settings{IDType: c.IDType, Audit: c.AuditEnabled, Attachments: c.AttachmentsEnabled}
+	if c.EnableTenantID {
+		s.TenantColumn = c.TenantColumn
+	}
+	return s
+}
+
 // QueryOptions are the pagination settings the list endpoints pass to package
 // query.
 func (c Config) QueryOptions() query.Options {
@@ -203,6 +221,10 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_LARAVEL_API_WEBHOOKS_MAX_PAYLOAD must not be negative")
 	case c.WebhooksTenantRate < 1:
 		return fmt.Errorf("sp-api: SP_API_WEBHOOKS_TENANT_RATE must be at least 1")
+	case c.AuditRetentionDays < 0:
+		return fmt.Errorf("sp-api: SP_LARAVEL_API_AUDIT_LOG_RETENTION_DAYS must not be negative")
+	case c.WebhooksRetentionDays < 0:
+		return fmt.Errorf("sp-api: SP_LARAVEL_API_WEBHOOKS_RETENTION_DAYS must not be negative")
 	case c.AttachmentsEnabled && c.Attachments.Validate() != nil:
 		return c.Attachments.Validate()
 	}

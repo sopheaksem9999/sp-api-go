@@ -39,6 +39,8 @@ func newApp(t *testing.T, env map[string]string, configure ...func(*spapi.Regist
 	t.Helper()
 	vars := map[string]string{
 		"APP_KEY": appKey, "SP_LARAVEL_API_AUDIT_LOG_ENABLED": "false", "QUEUE_CONNECTION": "sync",
+		// the fixture tables (CreateAttachmentTables) have UUID keys
+		"SP_API_ID_TYPE": "uuid",
 	}
 	maps.Copy(vars, env)
 	c := testapp.AutoConfigured(t, []*schema.TableSchema{customers()}, func(r *spapi.Registry) {
@@ -575,7 +577,7 @@ func TestNoPreviewUrlByDefault(t *testing.T) {
 
 func TestUploadFiresTheAuditHookAfterCommit(t *testing.T) {
 	c := newApp(t, map[string]string{"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "true"})
-	testapp.CreateAuditTable(t, c, false)
+	testapp.CreateAuditTable(t, c, true)
 	d := mustUpload(t, c, "a.png", png10, nil)
 	c.AssertDatabaseHas("sp_audit_logs", db.Values{"entity_name": "sp_attachments", "entity_id": d["id"], "event": "created"})
 	// the audit row never carries the storage location either

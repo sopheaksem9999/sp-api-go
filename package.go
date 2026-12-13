@@ -3,6 +3,7 @@ package spapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"time"
@@ -10,15 +11,19 @@ import (
 	"go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
 	"github.com/sopheak/sp-api-go/access"
+	"github.com/sopheak/sp-api-go/commands"
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/handlers"
+	"github.com/sopheak/sp-api-go/migrations"
 	"github.com/sopheak/sp-api-go/modules/attachments"
 	"github.com/sopheak/sp-api-go/modules/audit"
 	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/exporters"
 	"github.com/sopheak/sp-api-go/modules/mcp"
 	"github.com/sopheak/sp-api-go/modules/openapi"
 	"github.com/sopheak/sp-api-go/modules/realtime"
@@ -192,6 +197,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return err
 	}
 	p.cfg = cfg
+	app.Migrations(migrations.For(cfg.MigrationSettings())...)
 	p.registry = Registry{tables: schema.NewRegistry(), rpc: rpc.NewDispatcher(), triggers: triggers.NewRegistry()}
 	for _, fn := range p.configure {
 		fn(&p.registry)
@@ -332,6 +338,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		TenantHeader: cfg.TenantHeader, DefaultPerPage: cfg.DefaultPerPage,
 	}
 	app.Commands(&mcp.Command{Server: p.mcp, Input: p.registry.mcpStdin})
+	p.registerCommands(app, cfg, dispatcher)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
 		// The MCP endpoints answer JSON-RPC themselves, as standard handlers: the
@@ -369,25 +376,30 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	return nil
 }
 
+// openAPISource is what the OpenAPI document is generated from; server is
+// servers[0].url when APP_URL is not set.
+func (p *Package) openAPISource(cfg Config, dispatcher *rpc.Dispatcher, server string) openapi.Source {
+	if cfg.AppURL != "" {
+		server = cfg.AppURL
+	}
+	return openapi.Source{Tables: p.registry.tables.List(), Dispatcher: dispatcher, Settings: openapi.Settings{
+		AppName: cfg.AppName, ContactEmail: cfg.AppEmail, ServerURL: server,
+		APIPrefix: cfg.Prefix, RPCPrefix: cfg.RPCPrefix,
+		TenantEnabled: cfg.EnableTenantID, TenantHeader: cfg.TenantHeader, TenantColumn: cfg.TenantColumn,
+		PerPageMax: cfg.PerPageMax, DefaultPerPage: cfg.DefaultPerPage, IDType: cfg.IDType,
+		BulkOperations: cfg.BulkOperations, SkipTotalDefault: cfg.SkipTotalDefault,
+		PaginationMode: "cursor", CursorColumn: "id", CursorComposite: cfg.CursorComposite,
+		FilterDocumentationURL: cfg.FilterDocsURL,
+	}}
+}
+
 // docs builds the documentation routes of the package.
 func (p *Package) docs(cfg Config, dispatcher *rpc.Dispatcher) openapi.Docs {
 	gate := p.gate
 	return openapi.Docs{
 		Private: cfg.DocsPrivate,
 		Source: func(r *web.Request) openapi.Source {
-			server := cfg.AppURL
-			if server == "" {
-				server = r.Root()
-			}
-			return openapi.Source{Tables: p.registry.tables.List(), Dispatcher: dispatcher, Settings: openapi.Settings{
-				AppName: cfg.AppName, ContactEmail: cfg.AppEmail, ServerURL: server,
-				APIPrefix: cfg.Prefix, RPCPrefix: cfg.RPCPrefix,
-				TenantEnabled: cfg.EnableTenantID, TenantHeader: cfg.TenantHeader, TenantColumn: cfg.TenantColumn,
-				PerPageMax: cfg.PerPageMax, DefaultPerPage: cfg.DefaultPerPage, IDType: cfg.IDType,
-				BulkOperations: cfg.BulkOperations, SkipTotalDefault: cfg.SkipTotalDefault,
-				PaginationMode: "cursor", CursorColumn: "id", CursorComposite: cfg.CursorComposite,
-				FilterDocumentationURL: cfg.FilterDocsURL,
-			}}
+			return p.openAPISource(cfg, dispatcher, r.Root())
 		},
 		Authenticated: func(r *web.Request) bool {
 			_, ok := gate.Principal(r.Context())
@@ -431,7 +443,7 @@ func (p *Package) registerBuiltinTables(cfg Config) error {
 		if cfg.EnableTenantID {
 			tenant = cfg.TenantColumn
 		}
-		tables = append(tables, attachments.Tables(tenant)...)
+		tables = append(tables, attachments.Tables(tenant, cfg.IDType == "uuid")...)
 	}
 	for _, t := range tables {
 		if _, taken := p.registry.tables.Get(t.Name()); taken {
@@ -442,4 +454,39 @@ func (p *Package) registerBuiltinTables(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+// registerCommands adds the console commands and schedules the cleanups.
+func (p *Package) registerCommands(app *laravel.Registrar, cfg Config, dispatcher *rpc.Dispatcher) {
+	names := make([]string, 0, len(migrations.All))
+	for _, m := range migrations.For(cfg.MigrationSettings()) {
+		names = append(names, m.Name)
+	}
+	env := &commands.Env{
+		Settings: commands.Settings{
+			Prefix: cfg.Prefix, TenantColumn: cfg.TenantColumn, TenantColumnType: cfg.TenantColumnType, IDType: cfg.IDType,
+			Tenancy: cfg.EnableTenantID, Cache: cfg.CacheEnabled, Audit: cfg.AuditEnabled, AuditArchive: cfg.AuditArchive,
+			Webhooks: cfg.WebhooksEnabled, Attachments: cfg.AttachmentsEnabled, Permissions: cfg.PermissionsEnabled || p.registry.builtin,
+			Broadcast: cfg.BroadcastEvents, BroadcastTables: cfg.BroadcastTables,
+			AuditRetentionDays: cfg.AuditRetentionDays, WebhooksRetentionDays: cfg.WebhooksRetentionDays,
+			MCPSchema: cfg.MCP.SchemaEnabled, MCPData: cfg.MCP.DataEnabled,
+		},
+		Tables: func() []*schema.TableSchema { return p.registry.tables.List() },
+		Spec: func() ([]byte, error) {
+			return json.Marshal(openapi.Generate(p.openAPISource(cfg, dispatcher, "http://localhost")))
+		},
+		Export: exporters.Options{
+			AppName: cfg.AppName, BaseURL: cfg.AppURL, APIPrefix: cfg.Prefix, LoginAPI: cfg.DocsLoginAPI,
+		},
+		OpenAPIOutput: "openapi-schema.json",
+		Migrations:    names,
+	}
+	if p.cache != nil {
+		env.CacheNamespace, env.CacheVersion = p.cache.Namespace, p.cache.Version
+	}
+	if p.files != nil {
+		env.CleanTemp = p.CleanTempAttachments
+	}
+	app.Commands(commands.All(env)...)
+	app.Schedule(func(_ context.Context, s *schedule.Schedule) { commands.Schedule(env, s) })
 }

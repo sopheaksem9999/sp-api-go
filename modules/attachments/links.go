@@ -182,7 +182,7 @@ func (c *Core) RecordAttachments(ctx context.Context, caller crud.Caller, table,
 }
 
 func (c *Core) exists(ctx context.Context, caller crud.Caller, id string) (bool, error) {
-	if !IsUUID(id) {
+	if !c.ValidID(id) {
 		return false, nil
 	}
 	rows, err := c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"id": strings.ToLower(id)}, Limit: 1})

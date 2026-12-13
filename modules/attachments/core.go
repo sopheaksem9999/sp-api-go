@@ -129,6 +129,17 @@ var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 // IsUUID reports whether v is a canonical UUID of any letter case.
 func IsUUID(v string) bool { return uuidRe.MatchString(v) }
 
+var intRe = regexp.MustCompile(`^[0-9]{1,18}$`)
+
+// ValidID reports whether id can be the key of an attachment or a folder: a UUID
+// when the keys are UUIDs, else a positive integer.
+func (c *Core) ValidID(id string) bool {
+	if c.Settings.UUIDKeys {
+		return IsUUID(id)
+	}
+	return intRe.MatchString(id)
+}
+
 func warn(ctx context.Context, msg string, err error) {
 	slog.WarnContext(ctx, "sp-api attachments: "+msg, "exception", className(err))
 }
@@ -198,7 +209,7 @@ func (c *Core) rows(ctx context.Context, caller crud.Caller, table string, q cru
 // Find loads the attachment with id within the caller's tenant. A missing id, a
 // malformed one and another tenant's all give the same *Error (KindNotFound).
 func (c *Core) Find(ctx context.Context, caller crud.Caller, id string) (Row, error) {
-	if !IsUUID(id) {
+	if !c.ValidID(id) {
 		return nil, errNotFound()
 	}
 	rows, err := c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"id": strings.ToLower(id)}, Limit: 1})

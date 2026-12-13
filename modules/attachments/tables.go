@@ -11,9 +11,15 @@ func IsAttachmentTable(name string) bool {
 // on (PHP config/sp-attachments.php). `disk` and `path` are hidden: no response,
 // event payload or include ever carries where a file is stored. Rows are made
 // by the upload functions, so POST /sp_attachments is off (PHP canCreate:
-// false). The keys are UUIDs (PHP: "sp_attachments, sp_attachment_folders ...
-// always use uuid"); the link table keeps an integer key.
-func Tables(tenantColumn string) []*schema.TableSchema {
+// false). The keys follow the id type (PHP config/sp-attachments.php and its
+// migration use record.id_type; the config comment that says "always uuid" is
+// stale): UUIDs under SP_API_ID_TYPE=uuid, else integers. The link table always
+// keeps an integer key.
+func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
+	key := schema.IDInt
+	if uuidKeys {
+		key = schema.IDUUID
+	}
 	stamps := func(t *schema.TableSchema) *schema.TableSchema {
 		t.Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal)
 		if tenantColumn != "" {
@@ -22,7 +28,7 @@ func Tables(tenantColumn string) []*schema.TableSchema {
 		return t
 	}
 	return []*schema.TableSchema{
-		stamps(schema.NewTable(Table).IDType(schema.IDUUID).PmsName(Table, "attachment").
+		stamps(schema.NewTable(Table).IDType(key).PmsName(Table, "attachment").
 			Column("folder_id", schema.TypeText).Column("title", schema.TypeText).Column("caption", schema.TypeText).
 			Column("disk", schema.TypeText).Column("path", schema.TypeText).Column("filename", schema.TypeText).
 			Column("mime_type", schema.TypeText).Column("size", schema.TypeNumber).Column("visibility", schema.TypeText).
@@ -30,7 +36,7 @@ func Tables(tenantColumn string) []*schema.TableSchema {
 			Hidden("disk", "path").Required("disk", "path", "filename", "mime_type", "size", "visibility").
 			Default("visibility", "private").Searchable("title", "filename").
 			Disable("create")),
-		stamps(schema.NewTable(FoldersTable).IDType(schema.IDUUID).PmsName("attachment").
+		stamps(schema.NewTable(FoldersTable).IDType(key).PmsName("attachment").
 			Column("name", schema.TypeText).Column("parent_id", schema.TypeText).Column("scope", schema.TypeText).
 			Column("visibility", schema.TypeText).Column("owner_type", schema.TypeText).Column("owner_id", schema.TypeText).
 			Column("metadata", schema.TypeJSON).
