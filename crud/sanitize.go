@@ -66,6 +66,13 @@ func castTemporal(dbType string, v any) any {
 	case time.Time:
 		t = x
 	case string:
+		if len(x) == 10 && !date {
+			// a bare Y-m-d is what a PostgreSQL `date` column reads as: the live
+			// column type says date even when the declaration says datetime.
+			if _, ok := parseStoredTime(x); ok {
+				return x
+			}
+		}
 		parsed, ok := parseStoredTime(x)
 		if !ok {
 			return v

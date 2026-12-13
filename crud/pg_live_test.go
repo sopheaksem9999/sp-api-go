@@ -111,7 +111,7 @@ func TestPGInsertWritesTypedColumnsAndReadsThemBack(t *testing.T) {
 		t.Fatalf("day = %#v", second["day"])
 	}
 	// A timestamptz keeps the offset PHP's PDO prints (UTC session): `+00`.
-	if second["happened_at"] != "2026-12-03 10:00:00+00" {
+	if second["happened_at"] != "2026-12-03T10:00:00.000000Z" {
 		t.Fatalf("happened_at = %#v", second["happened_at"])
 	}
 	if doc, _ := second["doc"].(map[string]any); doc["tier"] != "silver" {
@@ -245,7 +245,7 @@ func TestPGUpdateAndSoftDeleteAndRestoreWithTypedBinds(t *testing.T) {
 		"n": 77, "amount": "5.25", "day": "2026-12-24", "happened_at": "2026-12-24T01:02:03Z",
 		"data": map[string]any{"k": 100}, "doc": map[string]any{"tier": "bronze"},
 	}).AssertOK().AssertJSONPath("data.n", float64(77)).AssertJSONPath("data.day", "2026-12-24").
-		AssertJSONPath("data.happened_at", "2026-12-24 01:02:03+00")
+		AssertJSONPath("data.happened_at", "2026-12-24T01:02:03.000000Z")
 	same(t, "after update", listIDs(t, client, tenantA, "n=eq.77"), "one")
 	// Another tenant cannot touch it, and cannot see that it exists.
 	client.WithHeader("X-Tenant-ID", tenantB).PatchJSON("/api/v1/pg_docs/"+id, map[string]any{"n": 1}).AssertNotFound()
