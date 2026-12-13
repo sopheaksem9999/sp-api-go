@@ -55,6 +55,9 @@ type TableSchema struct {
 	sortable    []string
 	mcp         bool
 	bulk        bool
+	required    []string
+	readOnly    []string
+	override    bool
 
 	registry *TableRegistry
 }
@@ -134,6 +137,24 @@ func (t *TableSchema) Sortable(columns ...string) *TableSchema {
 	return t
 }
 
+// Required lists the columns a create must supply (and an update may not null).
+func (t *TableSchema) Required(columns ...string) *TableSchema {
+	t.required = append(t.required, columns...)
+	return t
+}
+
+// ReadOnly lists columns the API returns but never writes (PHP
+// `columnWriteDisabled`). A write that names one is ignored.
+func (t *TableSchema) ReadOnly(columns ...string) *TableSchema {
+	t.readOnly = append(t.readOnly, columns...)
+	return t
+}
+
+// OverrideTimestamps lets a client set the protected timestamp and userstamp
+// columns (created_at, updated_at, deleted_at, created_by, updated_by,
+// deleted_by) on writes. Off by default: they are stripped from payloads.
+func (t *TableSchema) OverrideTimestamps(on bool) *TableSchema { t.override = on; return t }
+
 // MCP exposes the table to MCP tools.
 func (t *TableSchema) MCP(on bool) *TableSchema { t.mcp = on; return t }
 
@@ -166,6 +187,21 @@ func (t *TableSchema) IsMCP() bool { return t.mcp }
 
 // AllowsBulk reports whether bulk operations are allowed.
 func (t *TableSchema) AllowsBulk() bool { return t.bulk }
+
+// IsRequired reports whether a create must supply the column.
+func (t *TableSchema) IsRequired(column string) bool { return slices.Contains(t.required, column) }
+
+// IsReadOnly reports whether the column is never written by the API.
+func (t *TableSchema) IsReadOnly(column string) bool { return slices.Contains(t.readOnly, column) }
+
+// AllowsOverrideTimestamps reports whether clients may set protected stamps.
+func (t *TableSchema) AllowsOverrideTimestamps() bool { return t.override }
+
+// RequiredColumns returns the required column names.
+func (t *TableSchema) RequiredColumns() []string { return slices.Clone(t.required) }
+
+// Relations returns the declared relations in declaration order.
+func (t *TableSchema) Relations() []Relation { return slices.Clone(t.relations) }
 
 // HiddenColumns returns the hidden column names.
 func (t *TableSchema) HiddenColumns() []string { return slices.Clone(t.hidden) }

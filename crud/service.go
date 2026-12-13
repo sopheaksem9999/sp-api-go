@@ -1,0 +1,585 @@
+// Package crud is the record service: list, read and every write, on the
+// framework's db.Table builder. Every write runs in db.Transaction and reads its
+// result back inside the same transaction.
+package crud
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/str"
+
+	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheak/sp-api-go/schema"
+)
+
+// Service reads and writes the tables of a registry.
+type Service struct {
+	tables        *schema.TableRegistry
+	query         query.Options
+	tenantEnabled bool
+}
+
+// NewService builds the record service. tenantEnabled is SP_ENABLE_TENANT_ID.
+func NewService(tables *schema.TableRegistry, opts query.Options, tenantEnabled bool) *Service {
+	return &Service{tables: tables, query: opts, tenantEnabled: tenantEnabled}
+}
+
+// Tables is the registry the service serves.
+func (s *Service) Tables() *schema.TableRegistry { return s.tables }
+
+// Caller is who is acting: the tenant from the request and the authenticated
+// principal (empty when anonymous).
+type Caller struct {
+	TenantID string
+	ActorID  string
+}
+
+type actorKey struct{}
+
+// WithActor records the authenticated principal's id on ctx; the HTTP layer
+// reads it back with ActorFrom to stamp userstamps.
+func WithActor(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, actorKey{}, id)
+}
+
+// ActorFrom returns the principal id set by WithActor, or "".
+func ActorFrom(ctx context.Context) string {
+	id, _ := ctx.Value(actorKey{}).(string)
+	return id
+}
+
+// ListResult is one page of a list request.
+type ListResult struct {
+	Rows    []map[string]any
+	Meta    map[string]any
+	Headers map[string]string
+}
+
+type trashed int
+
+const (
+	trashedNone trashed = iota
+	trashedWith
+	trashedOnly
+)
+
+func trashedFrom(values url.Values) trashed {
+	switch {
+	case isTrue(values.Get("only_trashed")):
+		return trashedOnly
+	case isTrue(values.Get("with_trashed")):
+		return trashedWith
+	}
+	return trashedNone
+}
+
+func isTrue(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+type tenantScope struct {
+	applies bool
+	column  string
+	value   any
+}
+
+// tenantFor resolves the tenant filter of a table: it applies when tenancy is
+// enabled and the table has a tenant column.
+func (s *Service) tenantFor(t *schema.TableSchema, c Caller) (tenantScope, *envelope.Error) {
+	if !s.tenantEnabled || t.Tenant() == "" {
+		return tenantScope{}, nil
+	}
+	if c.TenantID == "" {
+		return tenantScope{}, envelope.NewError(http.StatusBadRequest, envelope.InvalidTenantID, "Tenant ID is required")
+	}
+	col, _ := t.ColumnDef(t.Tenant())
+	var value any = c.TenantID
+	if col.Type == schema.TypeNumber {
+		n, err := strconv.ParseInt(strings.TrimSpace(c.TenantID), 10, 64)
+		if err != nil {
+			return tenantScope{}, envelope.NewError(http.StatusBadRequest, envelope.InvalidTenantID, "Tenant ID is not valid for this table")
+		}
+		value = n
+	}
+	return tenantScope{applies: true, column: t.Tenant(), value: value}, nil
+}
+
+func notFound() *envelope.Error {
+	return envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Not found")
+}
+
+// keyOf converts a path id to the primary key's type. False means no row can
+// have this key (so the answer is 404, not a database error).
+func keyOf(t *schema.TableSchema, id string) (any, bool) {
+	switch t.KeyType() {
+	case schema.IDInt:
+		n, err := strconv.ParseInt(id, 10, 64)
+		return n, err == nil
+	case schema.IDUUID:
+		if uuidPattern.MatchString(id) {
+			return strings.ToLower(id), true
+		}
+		return nil, false
+	}
+	return id, id != ""
+}
+
+func (s *Service) table(t *schema.TableSchema, ts tenantScope) *db.Query {
+	q := db.Table(t.Name())
+	if ts.applies {
+		q = q.WhereEq(t.Name()+"."+ts.column, ts.value)
+	}
+	return q
+}
+
+func withTrashed(t *schema.TableSchema, q *db.Query, mode trashed) *db.Query {
+	if !t.HasSoftDeletes() {
+		return q
+	}
+	switch mode {
+	case trashedOnly:
+		return q.WhereNotNull(t.Name() + ".deleted_at")
+	case trashedNone:
+		return q.WhereNull(t.Name() + ".deleted_at")
+	}
+	return q
+}
+
+// visibleColumns are the declared, non-hidden columns (plus the version column,
+// which clients need for If-Match): a select that never reads an undeclared
+// column keeps it from leaking.
+func visibleColumns(t *schema.TableSchema) []string {
+	var out []string
+	for _, c := range t.Columns() {
+		if c.Name != "deleted_at" && !t.IsHidden(c.Name) {
+			out = append(out, c.Name)
+		}
+	}
+	if v := t.Version(); v != "" && !t.HasColumn(v) && !t.IsHidden(v) {
+		out = append(out, v)
+	}
+	return out
+}
+
+func qualified(t *schema.TableSchema, cols []string) []string {
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		out[i] = t.Name() + "." + c
+	}
+	return out
+}
+
+// List serves GET /{table}: cursor pages, limit-only subsets, soft-delete and
+// tenant scoping.
+func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, values url.Values) (*ListResult, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return nil, terr
+	}
+	mode, merr := query.SelectMode(values)
+	if merr != nil {
+		return nil, merr
+	}
+	if mode == query.ModeAggregate {
+		return nil, envelope.NewError(http.StatusNotImplemented, envelope.GeneralError, "Aggregate queries are not implemented")
+	}
+	spec, perr := query.ParseRequest(values, t)
+	if perr != nil {
+		return nil, perr
+	}
+	if len(spec.Select) == 0 {
+		spec.Select = visibleColumns(t)
+	}
+
+	q := withTrashed(t, s.table(t, ts), trashedFrom(values))
+	var applyOpts []query.ApplyOption
+	if ts.applies {
+		applyOpts = append(applyOpts, query.WithTenant(c.TenantID))
+	}
+	q, aerr := query.Apply(ctx, q, spec, t, applyOpts...)
+	if aerr != nil {
+		return nil, aerr
+	}
+
+	res := &ListResult{Headers: map[string]string{}}
+	var err error
+	switch mode {
+	case query.ModeLimit:
+		var headers map[string]string
+		res.Rows, res.Meta, headers, err = query.LimitPage(ctx, q, query.Limit(values, s.query), query.IncludeLimitedTotal(values))
+		for k, v := range headers {
+			res.Headers[k] = v
+		}
+	default:
+		cursor, cerr := query.ParseCursor(values, t, spec, s.query)
+		if cerr != nil {
+			return nil, cerr
+		}
+		var xCursor string
+		res.Rows, res.Meta, xCursor, err = query.CursorPage(ctx, q, cursor)
+		res.Headers["X-Cursor"] = xCursor
+		if err == nil && !cursor.SkipTotal {
+			res.Headers["X-Total-Count"] = strconv.Itoa(asInt(res.Meta["total"]))
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	res.Rows = PresentAll(t, res.Rows)
+	return res, nil
+}
+
+func fetchRows(ctx context.Context, q *db.Query) ([]map[string]any, error) {
+	return query.FetchRows(ctx, q)
+}
+
+func asInt(v any) int {
+	n, _ := v.(int)
+	return n
+}
+
+// Show serves GET /{table}/{id}.
+func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id string, values url.Values) (map[string]any, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return nil, terr
+	}
+	key, ok := keyOf(t, id)
+	if !ok {
+		return nil, notFound()
+	}
+	cols := visibleColumns(t)
+	if _, has := values["select"]; has {
+		spec, perr := query.ParseRequest(url.Values{"select": values["select"]}, t)
+		if perr != nil {
+			return nil, perr
+		}
+		if len(spec.Select) > 0 {
+			cols = spec.Select
+		}
+	}
+	q := withTrashed(t, s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key), trashedFrom(values)).
+		Select(qualified(t, cols)...).Limit(1)
+	rows, err := query.FetchRows(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, notFound()
+	}
+	return Present(t, rows[0]), nil
+}
+
+// read loads one row inside a write's transaction, whatever its soft-delete
+// state, for the response.
+func (s *Service) read(ctx context.Context, t *schema.TableSchema, ts tenantScope, key any) (map[string]any, error) {
+	q := s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).Select(qualified(t, visibleColumns(t))...).Limit(1)
+	rows, err := query.FetchRows(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, notFound()
+	}
+	return Present(t, rows[0]), nil
+}
+
+// stamp adds the server-owned values: tenant, timestamps and userstamps. A
+// value the client was allowed to override (override_timestamps) is kept.
+func (s *Service) stamp(ctx context.Context, t *schema.TableSchema, c Caller, ts tenantScope, values map[string]any, act action) {
+	set := func(col string, v any) {
+		if t.HasColumn(col) {
+			if _, present := values[col]; !present {
+				values[col] = v
+			}
+		}
+	}
+	now := date.Now(ctx).UTC()
+	if act != actUpdate {
+		set("created_at", now)
+	}
+	set("updated_at", now)
+	if t.HasUserstamps() && c.ActorID != "" {
+		actor := actorValue(t, c.ActorID)
+		if act != actUpdate {
+			set("created_by", actor)
+		}
+		set("updated_by", actor)
+	}
+	if act != actUpdate && ts.applies {
+		values[ts.column] = ts.value
+	}
+}
+
+func actorValue(t *schema.TableSchema, id string) any {
+	if col, ok := t.ColumnDef("created_by"); ok && col.Type == schema.TypeNumber {
+		if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+			return n
+		}
+	}
+	return id
+}
+
+// classify turns a failed write into what the client sees: envelope errors pass
+// through, constraint violations are 422, and anything else is returned for the
+// error pipeline to render as a generic 500 (never the SQL).
+func classify(err error) error {
+	if err == nil {
+		return nil
+	}
+	var env *envelope.Error
+	if errors.As(err, &env) {
+		return env
+	}
+	switch db.FailureOf(err) {
+	case db.UniqueViolation:
+		return envelope.ValidationError("Validation failed", map[string][]string{"record": {"The record conflicts with an existing record."}})
+	case db.ForeignKeyViolation:
+		return envelope.ValidationError("Validation failed", map[string][]string{"record": {"The record references a record that does not exist, or is still referenced by another record."}})
+	case db.CheckViolation:
+		return envelope.ValidationError("Validation failed", map[string][]string{"record": {"The record violates a constraint."}})
+	}
+	return err
+}
+
+// insert writes one row and returns its primary key.
+func (s *Service) insert(ctx context.Context, t *schema.TableSchema, values map[string]any) (any, error) {
+	pk := t.Key()
+	q := db.Table(t.Name())
+	if v, has := values[pk]; has && v != nil {
+		if err := q.Insert(ctx, db.Values(values)); err != nil {
+			return nil, err
+		}
+		return v, nil
+	}
+	switch t.KeyType() {
+	case schema.IDUUID:
+		id := str.UUID()
+		values[pk] = id
+		return id, q.Insert(ctx, db.Values(values))
+	case schema.IDString:
+		return nil, bad(http.StatusUnprocessableEntity, "The "+pk+" field is required.")
+	}
+	delete(values, pk)
+	if pk == "id" {
+		id, err := q.InsertGetID(ctx, db.Values(values))
+		return id, err
+	}
+	return q.Select(pk).InsertReturning[int64](ctx, db.Values(values))
+}
+
+// Create serves POST /{table}.
+func (s *Service) Create(ctx context.Context, t *schema.TableSchema, c Caller, payload map[string]any) (map[string]any, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return nil, terr
+	}
+	p, perr := prepare(t, payload, actCreate, ts)
+	if perr != nil {
+		return nil, perr
+	}
+	s.stamp(ctx, t, c, ts, p.values, actCreate)
+	if rerr := requireOnCreate(t, p.values); rerr != nil {
+		return nil, rerr
+	}
+	var out map[string]any
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		key, err := s.insert(ctx, t, p.values)
+		if err != nil {
+			return err
+		}
+		if err := s.writeNested(ctx, t, c, ts, key, p.nested); err != nil {
+			return err
+		}
+		out, err = s.read(ctx, t, ts, key)
+		return err
+	})
+	if err != nil {
+		return nil, classify(err)
+	}
+	return out, nil
+}
+
+// Update serves PUT and PATCH /{table}/{id}. ifMatch is the If-Match header.
+func (s *Service) Update(ctx context.Context, t *schema.TableSchema, c Caller, id string, payload map[string]any, ifMatch string) (map[string]any, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return nil, terr
+	}
+	var expected ExpectedVersion
+	if t.Version() != "" {
+		claim := payload["expected_version"]
+		if claim == nil {
+			claim = payload["_version"]
+		}
+		var verr *envelope.Error
+		if expected, verr = ResolveExpectedVersion(ifMatch, claim); verr != nil {
+			return nil, verr
+		}
+	}
+	p, perr := prepare(t, payload, actUpdate, ts)
+	if perr != nil {
+		return nil, perr
+	}
+	key, ok := keyOf(t, id)
+	if !ok {
+		return nil, notFound()
+	}
+	s.stamp(ctx, t, c, ts, p.values, actUpdate)
+
+	var out map[string]any
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		pk := t.Name() + "." + t.Key()
+		row := withTrashed(t, s.table(t, ts).WhereEq(pk, key), trashedNone)
+		locked, err := query.FetchRows(ctx, row.Select(pk).LockForUpdate().Limit(1))
+		if err != nil {
+			return err
+		}
+		if len(locked) == 0 {
+			return notFound()
+		}
+		sets := db.Values{}
+		for k, v := range p.values {
+			sets[k] = v
+		}
+		guarded := row
+		if v := t.Version(); v != "" {
+			sets[v] = db.Raw("coalesce(" + db.From(ctx).Dialect().Quote(v) + ", 0) + 1")
+			if expected.Set {
+				guarded = row.WhereEq(t.Name()+"."+v, expected.Value)
+			}
+		}
+		if len(sets) > 0 {
+			n, err := guarded.Update(ctx, sets)
+			if err != nil {
+				return err
+			}
+			if n == 0 && expected.Set {
+				return s.conflict(ctx, t, ts, key)
+			}
+		}
+		if err := s.writeNested(ctx, t, c, ts, key, p.nested); err != nil {
+			return err
+		}
+		out, err = s.read(ctx, t, ts, key)
+		return err
+	})
+	if err != nil {
+		return nil, classify(err)
+	}
+	return out, nil
+}
+
+// conflict builds the 409 with the stored record as it stands.
+func (s *Service) conflict(ctx context.Context, t *schema.TableSchema, ts tenantScope, key any) error {
+	current, err := s.read(ctx, t, ts, key)
+	if err != nil {
+		return err
+	}
+	return versionConflict(t.Name(), current)
+}
+
+// Delete serves DELETE /{table}/{id}: a soft delete when the table has soft
+// deletes, else a hard delete.
+func (s *Service) Delete(ctx context.Context, t *schema.TableSchema, c Caller, id string) (int64, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return 0, terr
+	}
+	key, ok := keyOf(t, id)
+	if !ok {
+		return 0, notFound()
+	}
+	var n int64
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		q := s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key)
+		var err error
+		if t.HasSoftDeletes() {
+			sets := db.Values{"deleted_at": date.Now(ctx).UTC()}
+			if t.HasUserstamps() && c.ActorID != "" && t.HasColumn("deleted_by") {
+				sets["deleted_by"] = actorValue(t, c.ActorID)
+			}
+			n, err = q.Update(ctx, sets)
+		} else {
+			n, err = q.Delete(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return notFound()
+		}
+		return nil
+	})
+	return n, classify(err)
+}
+
+// Restore serves POST /{table}/{id}/restore.
+func (s *Service) Restore(ctx context.Context, t *schema.TableSchema, c Caller, id string) (int64, error) {
+	if !t.HasSoftDeletes() {
+		return 0, envelope.NewError(http.StatusBadRequest, envelope.GeneralError, "Resource not restorable")
+	}
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return 0, terr
+	}
+	key, ok := keyOf(t, id)
+	if !ok {
+		return 0, notFound()
+	}
+	var n int64
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		sets := db.Values{"deleted_at": nil}
+		if t.HasUserstamps() && t.HasColumn("deleted_by") {
+			sets["deleted_by"] = nil
+		}
+		var err error
+		n, err = s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).WhereNotNull(t.Name()+".deleted_at").Update(ctx, sets)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return notFound()
+		}
+		return nil
+	})
+	return n, classify(err)
+}
+
+// ForceDelete serves DELETE /{table}/{id}/force and `?force=true`: it removes
+// the row for good, whatever its soft-delete state.
+func (s *Service) ForceDelete(ctx context.Context, t *schema.TableSchema, c Caller, id string) (int64, error) {
+	ts, terr := s.tenantFor(t, c)
+	if terr != nil {
+		return 0, terr
+	}
+	key, ok := keyOf(t, id)
+	if !ok {
+		return 0, notFound()
+	}
+	var n int64
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		var err error
+		n, err = s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).Delete(ctx)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return notFound()
+		}
+		return nil
+	})
+	return n, classify(err)
+}

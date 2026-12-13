@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 
+	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/handlers"
 	"github.com/sopheak/sp-api-go/schema"
 )
@@ -32,6 +33,7 @@ type Package struct {
 	configure []func(*Registry)
 	registry  Registry
 	cfg       Config
+	records   *crud.Service
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -41,6 +43,9 @@ func New(configure ...func(*Registry)) *Package {
 
 // Config returns the settings read at Register.
 func (p *Package) Config() Config { return p.cfg }
+
+// Records returns the record service behind the table endpoints.
+func (p *Package) Records() *crud.Service { return p.records }
 
 // Tables returns the tables registered by the host at Register.
 func (p *Package) Tables() *schema.TableRegistry { return p.registry.tables }
@@ -68,12 +73,15 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return p.registry.err
 	}
 
+	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID)
+
 	prefix := "/" + cfg.Prefix
 	app.Services(p)
 	app.Errors(webErrors(handlers.Renderer{Prefix: prefix, Skip: []string{"/mcp"}}))
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
 		handlers.Reserved(api, cfg.RPCPrefix)
+		handlers.CRUD{Service: p.records, RPCPrefix: cfg.RPCPrefix}.Routes(api)
 	})
 	return nil
 }

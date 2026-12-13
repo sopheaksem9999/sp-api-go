@@ -12,7 +12,7 @@ type Body struct {
 	Success   bool           `json:"success"`
 	ErrorCode ErrorCode      `json:"error_code"`
 	Message   string         `json:"message"`
-	Data      any            `json:"data,omitempty"`
+	Data      any            `json:"data,omitzero"`
 	Errors    map[string]any `json:"errors,omitempty"`
 	Meta      map[string]any `json:"meta"`
 }

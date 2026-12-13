@@ -61,6 +61,20 @@ func (rd Renderer) Render(r *web.Request, err error) *web.Response {
 		e.Allow = allowFrom(err)
 		return envelope.Failure(r, e)
 	}
+	if status := web.StatusOf(err); status >= 400 && status < 500 {
+		// The framework's own client errors (oversized body, ...): their
+		// message is written for the client.
+		message := http.StatusText(status)
+		var we *web.Error
+		if errors.As(err, &we) && we.Message != "" {
+			message = we.Message
+		}
+		if status == http.StatusBadRequest {
+			// A body the framework could not parse.
+			return envelope.Failure(r, envelope.NewError(http.StatusUnprocessableEntity, envelope.InvalidRequest, message))
+		}
+		return envelope.Failure(r, envelope.NewError(status, envelope.GeneralError, message))
+	}
 	// Anything else is a failure whose details must not reach the client.
 	return envelope.Failure(r, envelope.NewError(500, envelope.InternalError, "Internal server error"))
 }

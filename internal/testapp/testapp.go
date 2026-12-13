@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	spapi "github.com/sopheak/sp-api-go"
+	"github.com/sopheak/sp-api-go/schema"
 )
 
 // PGURLEnv names the environment variable that points the dual-database tests
@@ -23,7 +24,23 @@ const PGURLEnv = "SP_API_TEST_PG_URL"
 // in-memory SQLite database per client.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
-	return build(t, "sqlite::memory:", with)
+	return build(t, "sqlite::memory:", nil, with)
+}
+
+// NewWithTables is New with tables registered on the package.
+func NewWithTables(t testing.TB, tables []*schema.TableSchema, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	return build(t, "sqlite::memory:", tables, with)
+}
+
+// Auto is NewWithTables on SQLite, or on PostgreSQL when SP_API_TEST_PG_URL is
+// set, so one suite runs against either database.
+func Auto(t testing.TB, tables []*schema.TableSchema, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	if url := os.Getenv(PGURLEnv); url != "" {
+		return build(t, url, tables, with)
+	}
+	return build(t, "sqlite::memory:", tables, with)
 }
 
 // NewPostgres is New over the PostgreSQL server in SP_API_TEST_PG_URL, or skips
@@ -34,17 +51,21 @@ func NewPostgres(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	if url == "" {
 		t.Skipf("%s is not set", PGURLEnv)
 	}
-	return build(t, url, with)
+	return build(t, url, nil, with)
 }
 
-func build(t testing.TB, databaseURL string, with []laraveltest.Option) *laraveltest.Client {
+func build(t testing.TB, databaseURL string, tables []*schema.TableSchema, with []laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 	cfg := laraveltest.Config()
 	cfg.Database.URL = databaseURL
 	options := laravel.Options{
-		Config:   cfg,
-		Drivers:  []db.Driver{postgres.Driver, mysql.Driver, sqlite.Driver},
-		Packages: []laravel.Package{spapi.New()},
+		Config:  cfg,
+		Drivers: []db.Driver{postgres.Driver, mysql.Driver, sqlite.Driver},
+		Packages: []laravel.Package{spapi.New(func(r *spapi.Registry) {
+			for _, table := range tables {
+				r.RegisterTable(table)
+			}
+		})},
 	}
 	return laraveltest.New(t, options, append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)...)
 }

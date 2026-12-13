@@ -1,0 +1,312 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"github.com/sopheak/sp-api-go/crud"
+	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheak/sp-api-go/schema"
+)
+
+// CRUD serves the generic table endpoints.
+type CRUD struct {
+	Service   *crud.Service
+	RPCPrefix string
+}
+
+// Routes mounts the table endpoints. Reserved prefixes (mcp, docs, the RPC
+// prefix) are registered first by Reserved; the router picks the most specific
+// pattern whatever the order, and a request for a reserved name that reaches
+// `{table}` is answered by reservedGuard rather than 404 "Dynamic Table".
+//
+// The router (http.ServeMux) rejects two patterns that overlap without one being
+// more specific, and checks every pair on its own: `POST /{table}/upsert` and
+// `POST /rpc/{function}` both match `/rpc/upsert`. So the fixed sub-routes of a
+// table (`upsert`, later `bulk`; `restore`, `force`) are not registered as
+// literal patterns. One wildcard pattern per method and depth takes them
+// (`/{table}/{action}`, `/{table}/{id}/{action}`) and dispatches by name.
+func (h CRUD) Routes(route *routing.Router) {
+	route.Get("/{table}", h.list)
+	route.Post("/{table}", h.create)
+	route.Post("/{table}/{action}", h.tableAction)
+	route.Get("/{table}/{id}", h.show)
+	route.Put("/{table}/{id}", h.update)
+	route.Patch("/{table}/{id}", h.update)
+	route.Delete("/{table}/{id}", h.destroy)
+	route.Post("/{table}/{id}/{action}", h.recordPost)
+	route.Delete("/{table}/{id}/{action}", h.recordDelete)
+	route.Get("/{table}/{id}/{action}", h.recordOther)
+	route.Put("/{table}/{id}/{action}", h.recordOther)
+	route.Patch("/{table}/{id}/{action}", h.recordOther)
+}
+
+// recordOther answers a method no `/{table}/{id}/{action}` route serves: 405 with
+// Allow for the known actions, 404 for a path that is nothing.
+func (h CRUD) recordOther(r *web.Request) *web.Response {
+	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
+		return res
+	}
+	switch r.PathValue("action") {
+	case "restore":
+		return methodNotAllowed(r, "POST")
+	case "force":
+		return methodNotAllowed(r, "DELETE")
+	}
+	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
+}
+
+// tableAction is POST /{table}/{action}: only `upsert` today.
+func (h CRUD) tableAction(r *web.Request) *web.Response {
+	if r.PathValue("action") == "upsert" {
+		return h.upsert(r)
+	}
+	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
+		return res
+	}
+	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
+}
+
+// recordPost is POST /{table}/{id}/{action}: only `restore` today.
+func (h CRUD) recordPost(r *web.Request) *web.Response {
+	if r.PathValue("action") == "restore" {
+		return h.restore(r)
+	}
+	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
+		return res
+	}
+	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
+}
+
+// recordDelete is DELETE /{table}/{id}/{action}: only `force` today.
+func (h CRUD) recordDelete(r *web.Request) *web.Response {
+	if r.PathValue("action") == "force" {
+		return h.forceDestroy(r)
+	}
+	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
+		return res
+	}
+	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
+}
+
+// fail renders an envelope error, and hands anything else to the framework's
+// error pipeline (which reports it and renders a generic 500).
+func fail(r *web.Request, err error) *web.Response {
+	var env *envelope.Error
+	if errors.As(err, &env) {
+		return envelope.Failure(r, env)
+	}
+	return web.Fail(err)
+}
+
+// reservedGuard answers a request that names a reserved path segment but a
+// method (or sub-path) no reserved route serves: 405 with Allow, never a 404
+// for a table called "mcp".
+func (h CRUD) reservedGuard(r *web.Request, table string) *web.Response {
+	switch table {
+	case "mcp":
+		return methodNotAllowed(r, "POST")
+	case "docs":
+		return methodNotAllowed(r, "GET")
+	case h.RPCPrefix:
+		return notImplemented(r)
+	}
+	return nil
+}
+
+func methodNotAllowed(r *web.Request, allow string) *web.Response {
+	e := envelope.NewError(http.StatusMethodNotAllowed, envelope.GeneralError, "Method not allowed")
+	e.Allow = allow
+	return envelope.Failure(r, e)
+}
+
+// resolve finds the table of the request, or the response to send instead.
+func (h CRUD) resolve(r *web.Request) (*schema.TableSchema, crud.Caller, *web.Response) {
+	name := r.PathValue("table")
+	if res := h.reservedGuard(r, name); res != nil {
+		return nil, crud.Caller{}, res
+	}
+	t, ok := h.Service.Tables().Get(name)
+	if !ok {
+		return nil, crud.Caller{}, envelope.Failure(r, envelope.NewError(
+			http.StatusNotFound, envelope.ResourceNotFound, fmt.Sprintf("Dynamic Table [%s] not found.", name)))
+	}
+	tenant, _ := TenantID(r.Context())
+	return t, crud.Caller{TenantID: tenant, ActorID: crud.ActorFrom(r.Context())}, nil
+}
+
+// body reads the JSON request body with numbers kept exact. An empty body is an
+// empty object; malformed JSON is 422.
+func body(r *web.Request) (any, *envelope.Error, error) {
+	invalid := envelope.NewError(http.StatusUnprocessableEntity, envelope.InvalidRequest, "The request body must be valid JSON.")
+	peek, err := r.PeekBody(1)
+	if err == nil && len(peek) == 0 {
+		return map[string]any{}, nil, nil
+	}
+	var raw json.RawMessage
+	if err == nil {
+		err = r.JSONInto(&raw)
+	}
+	if err != nil {
+		// The framework reports a malformed or unreadable body as 400; oversize
+		// (413) and the like pass through to the error pipeline.
+		if we, ok := errors.AsType[*web.Error](err); ok && we.Status == http.StatusBadRequest {
+			return nil, invalid, nil
+		}
+		return nil, nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, invalid, nil
+	}
+	return crud.NormalizeInput(v), nil, nil
+}
+
+func objectBody(r *web.Request) (map[string]any, *web.Response) {
+	v, verr, err := body(r)
+	if err != nil {
+		return nil, fail(r, err)
+	}
+	if verr != nil {
+		return nil, envelope.Failure(r, verr)
+	}
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, envelope.Failure(r, envelope.NewError(http.StatusUnprocessableEntity, envelope.InvalidRequest, "Payload must be a JSON object"))
+	}
+	return obj, nil
+}
+
+func (h CRUD) list(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	page, err := h.Service.List(r.Context(), t, caller, r.URL.Query())
+	if err != nil {
+		return fail(r, err)
+	}
+	out := envelope.OK(r, http.StatusOK, page.Rows, page.Meta)
+	for k, v := range page.Headers {
+		out = out.WithHeader(k, v)
+	}
+	return out
+}
+
+func (h CRUD) show(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	row, err := h.Service.Show(r.Context(), t, caller, r.PathValue("id"), r.URL.Query())
+	if err != nil {
+		return fail(r, err)
+	}
+	out := envelope.OK(r, http.StatusOK, row, nil)
+	if col := t.Version(); col != "" {
+		if v, ok := row[col]; ok && v != nil {
+			out = out.WithHeader("ETag", fmt.Sprintf(`"%v"`, v))
+		}
+	}
+	return out
+}
+
+func (h CRUD) create(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	payload, res := objectBody(r)
+	if res != nil {
+		return res
+	}
+	row, err := h.Service.Create(r.Context(), t, caller, payload)
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, row, nil)
+}
+
+func (h CRUD) update(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	payload, res := objectBody(r)
+	if res != nil {
+		return res
+	}
+	row, err := h.Service.Update(r.Context(), t, caller, r.PathValue("id"), payload, r.Header.Get("If-Match"))
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, row, nil)
+}
+
+func (h CRUD) destroy(r *web.Request) *web.Response {
+	if v := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("force"))); v == "1" || v == "true" || v == "on" || v == "yes" {
+		return h.forceDestroy(r)
+	}
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	n, err := h.Service.Delete(r.Context(), t, caller, r.PathValue("id"))
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, map[string]any{"deleted": n}, nil)
+}
+
+func (h CRUD) forceDestroy(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	n, err := h.Service.ForceDelete(r.Context(), t, caller, r.PathValue("id"))
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, map[string]any{"deleted": n}, nil)
+}
+
+func (h CRUD) restore(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	n, err := h.Service.Restore(r.Context(), t, caller, r.PathValue("id"))
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, map[string]any{"restored": n}, nil)
+}
+
+func (h CRUD) upsert(r *web.Request) *web.Response {
+	t, caller, res := h.resolve(r)
+	if res != nil {
+		return res
+	}
+	matchOn := crud.SplitMatchOn(r.URL.Query().Get("match_on"))
+	payload, verr, err := body(r)
+	if err != nil {
+		return fail(r, err)
+	}
+	if verr != nil {
+		return envelope.Failure(r, verr)
+	}
+	data, err := h.Service.Upsert(r.Context(), t, caller, matchOn, payload)
+	if err != nil {
+		return fail(r, err)
+	}
+	return envelope.OK(r, http.StatusOK, data, nil)
+}
