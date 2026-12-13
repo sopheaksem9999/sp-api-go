@@ -123,8 +123,10 @@ func phpGolden(t testing.TB) map[string]any {
 	return doc
 }
 
-func diff(path string, want, got any, out *[]string) {
-	if len(*out) >= 12 {
+func diff(path string, want, got any, out *[]string) { diffN(path, want, got, out, 12) }
+
+func diffN(path string, want, got any, out *[]string, limit int) {
+	if len(*out) >= limit {
 		return
 	}
 	switch w := want.(type) {
@@ -155,17 +157,17 @@ func diff(path string, want, got any, out *[]string) {
 			case !wok:
 				*out = append(*out, fmt.Sprintf("%s/%s: extra in Go (%.80v)", path, k, gv))
 			default:
-				diff(path+"/"+k, wv, gv, out)
+				diffN(path+"/"+k, wv, gv, out, limit)
 			}
 		}
 	case []any:
 		g, ok := got.([]any)
 		if !ok || len(g) != len(w) {
-			*out = append(*out, fmt.Sprintf("%s: PHP array of %d, Go %.120v", path, len(w), got))
+			*out = append(*out, fmt.Sprintf("%s: PHP array of %d, Go %s", path, len(w), shape(got)))
 			return
 		}
 		for i := range w {
-			diff(fmt.Sprintf("%s[%d]", path, i), w[i], g[i], out)
+			diffN(fmt.Sprintf("%s[%d]", path, i), w[i], g[i], out, limit)
 		}
 	default:
 		if !reflect.DeepEqual(want, got) {
@@ -208,4 +210,13 @@ func TestLLMSMatchesPHP(t *testing.T) {
 	if got := openapi.LLMS(goldenSource(t)); got != want {
 		t.Fatalf("llms.txt differs from PHP:\n--- Go\n%s\n--- PHP\n%s", got, want)
 	}
+}
+
+// shape names a value without printing it: a list prints its length, anything
+// else its type.
+func shape(v any) string {
+	if l, ok := v.([]any); ok {
+		return fmt.Sprintf("array of %d", len(l))
+	}
+	return fmt.Sprintf("%T", v)
 }

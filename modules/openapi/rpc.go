@@ -132,6 +132,9 @@ func (g *generator) rpcPaths(paths M, tables []*schema.TableSchema) {
 		for _, f := range g.src.Dispatcher.Functions(rpc.Table, t.Name()) {
 			g.tableFunctionPath(paths, t, f)
 		}
+		for _, f := range g.src.TableFunctions[t.Name()] {
+			g.tableFunctionPath(paths, t, f)
+		}
 	}
 }
 
@@ -165,7 +168,9 @@ func (g *generator) tableFunctionPath(paths M, t *schema.TableSchema, f *rpc.Fun
 	item := M{}
 	for _, method := range f.Methods {
 		ml := strings.ToLower(method)
-		opName := strings.NewReplacer("{", "", "}", "", "/", "").Replace(f.Name)
+		// PHP keeps the path parameters in the function key (`field-stats/{entityType}/...`)
+		// and its operationId strips the braces and slashes.
+		opName := strings.NewReplacer("{", "", "}", "", "/", "").Replace(strings.Join(append([]string{f.Name}, f.Segments...), "/"))
 		op := M{
 			"tags": A{formatted}, "summary": "RPC - " + methodName(f), "description": methodName(f),
 			"operationId": "tableRpc" + ucfirst(t.Name()) + ucfirst(opName) + ucfirst(ml),

@@ -19,7 +19,8 @@ func AuditTable(idType, tenantColumn string) *schema.TableSchema {
 		t.IDType(schema.IDUUID)
 	}
 	if tenantColumn != "" {
-		t.Column(tenantColumn, schema.TypeText).TenantColumn(tenantColumn)
+		// PHP's config does not declare the column, so the document leaves it out.
+		t.Column(tenantColumn, schema.TypeText).Detail(tenantColumn, schema.ColumnInfo{Undocumented: true}).TenantColumn(tenantColumn)
 	}
 	return t
 }

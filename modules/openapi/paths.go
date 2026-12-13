@@ -142,7 +142,7 @@ func (g *generator) paginationParameters() A {
 func visibleColumns(t *schema.TableSchema) []string {
 	var out []string
 	for _, c := range t.Columns() {
-		if !t.IsHidden(c.Name) {
+		if !t.IsHidden(c.Name) && !c.Info.Undocumented {
 			out = append(out, c.Name)
 		}
 	}

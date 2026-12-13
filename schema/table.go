@@ -53,6 +53,10 @@ type ColumnInfo struct {
 	MaxLength   int
 	Description string
 	Example     any
+	// Undocumented leaves the column out of the OpenAPI document (schemas, filter
+	// parameters, sortby). The column is still served: it is for a column PHP's
+	// config does not declare, such as the tenant column of a built-in table.
+	Undocumented bool
 }
 
 // TableSchema is the explicit description of one table. Build it with the

@@ -9,6 +9,8 @@
 package openapi
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -85,6 +87,10 @@ type Source struct {
 	Tables     []*schema.TableSchema
 	Dispatcher *rpc.Dispatcher
 	Settings   Settings
+	// TableFunctions lists, per table, functions that are documented but not
+	// dispatched (the attachment routes are served by a table hook). They are
+	// documented after the dispatcher's own.
+	TableFunctions map[string][]*rpc.Function
 }
 
 // exposed lists the tables that have routes: a table named like a reserved
@@ -243,22 +249,59 @@ func inSet(name string, set ...string) bool {
 
 // buildSchema walks the columns once: skip decides which are left out and tweak
 // adjusts a property.
-func buildSchema(t *schema.TableSchema, skip func(name string) bool, tweak func(name string, p M) M) (M, A) {
-	props, required := M{}, A{}
+func buildSchema(t *schema.TableSchema, skip func(name string) bool, tweak func(name string, p M) M) (*orderedProps, A) {
+	props, required := &orderedProps{vals: M{}}, A{}
 	for _, c := range t.Columns() {
-		if skip(c.Name) {
+		if skip(c.Name) || c.Info.Undocumented {
 			continue
 		}
 		p := columnProperty(t, c.Name)
 		if tweak != nil {
 			p = tweak(c.Name, p)
 		}
-		props[c.Name] = p
+		props.set(c.Name, p)
 		if t.ColumnInfoOf(c.Name).NotNull && !inSet(c.Name, "id", "created_at", "updated_at", "deleted_at") {
 			required = append(required, c.Name)
 		}
 	}
 	return props, required
+}
+
+// orderedProps is a schema's `properties` object. It serializes in column order,
+// as PHP does: the generated clients (typegen) emit fields in document order, so
+// an alphabetical object would reorder every class.
+type orderedProps struct {
+	keys []string
+	vals M
+}
+
+func (o *orderedProps) set(name string, p M) {
+	o.keys = append(o.keys, name)
+	o.vals[name] = p
+}
+
+// MarshalJSON writes the properties in the order they were declared.
+func (o *orderedProps) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range o.keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		val, err := json.Marshal(o.vals[k])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(val)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }
 
 func (g *generator) tableSchema(t *schema.TableSchema) M {

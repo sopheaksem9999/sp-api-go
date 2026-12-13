@@ -23,7 +23,8 @@ func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
 	stamps := func(t *schema.TableSchema) *schema.TableSchema {
 		t.Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal)
 		if tenantColumn != "" {
-			t.Column(tenantColumn, schema.TypeText).TenantColumn(tenantColumn)
+			// PHP's config does not declare the column, so the document leaves it out.
+			t.Column(tenantColumn, schema.TypeText).Detail(tenantColumn, schema.ColumnInfo{Undocumented: true}).TenantColumn(tenantColumn)
 		}
 		return t
 	}
@@ -33,6 +34,7 @@ func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
 			Column("disk", schema.TypeText).Column("path", schema.TypeText).Column("filename", schema.TypeText).
 			Column("mime_type", schema.TypeText).Column("size", schema.TypeNumber).Column("visibility", schema.TypeText).
 			Column("temp_timeout", schema.TypeTemporal).
+			Detail("size", schema.ColumnInfo{DBType: "integer"}). // documentation only (PHP integer)
 			Hidden("disk", "path").Required("disk", "path", "filename", "mime_type", "size", "visibility").
 			Default("visibility", "private").Searchable("title", "filename").
 			Disable("create")),
@@ -42,7 +44,9 @@ func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
 			Column("metadata", schema.TypeJSON).
 			Required("name", "scope", "visibility").Default("scope", "internal").Default("visibility", "private").
 			Searchable("name")),
+		// the link key is an integer (int32 in PHP's document) whatever the id type
 		stamps(schema.NewTable(LinksTable).PmsName("attachment").
+			Column("id", schema.TypeNumber).Detail("id", schema.ColumnInfo{DBType: "integer"}).
 			Column("attachment_id", schema.TypeText).Column("record_id", schema.TypeText).
 			Column("record_type", schema.TypeText).Column("collection_name", schema.TypeText).
 			Required("attachment_id", "record_id", "record_type")),

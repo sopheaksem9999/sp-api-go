@@ -25,7 +25,8 @@ func Tables(idType, tenantColumn string) []*schema.TableSchema {
 		}
 		t.Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal)
 		if tenantColumn != "" {
-			t.Column(tenantColumn, schema.TypeText).TenantColumn(tenantColumn)
+			// PHP's config does not declare the column, so the document leaves it out.
+			t.Column(tenantColumn, schema.TypeText).Detail(tenantColumn, schema.ColumnInfo{Undocumented: true}).TenantColumn(tenantColumn)
 		}
 		return t
 	}
@@ -33,6 +34,7 @@ func Tables(idType, tenantColumn string) []*schema.TableSchema {
 		stamps(schema.NewTable(EndpointsTable).PmsName("webhook").
 			Column("name", schema.TypeText).Column("url", schema.TypeText).Column("secret", schema.TypeText).
 			Column("is_active", schema.TypeBoolean).
+			Detail("is_active", schema.ColumnInfo{DBType: "boolean", NotNull: true}).
 			Hidden("secret").Required("name", "url", "secret").Default("is_active", true).
 			Searchable("name", "url")),
 		stamps(schema.NewTable(SubscriptionsTable).PmsName("webhook").
@@ -41,6 +43,10 @@ func Tables(idType, tenantColumn string) []*schema.TableSchema {
 		stamps(schema.NewTable(DeliveriesTable).PmsName("webhook").
 			Column("endpoint_id", schema.TypeOther).Column("event", schema.TypeText).Column("payload", schema.TypeJSON).
 			Column("response_status", schema.TypeNumber).Column("response_body", schema.TypeText).Column("status", schema.TypeText).
+			// documentation only (PHP `nullable: false`, `integer`)
+			Detail("event", schema.ColumnInfo{NotNull: true}).Detail("payload", schema.ColumnInfo{DBType: "json", NotNull: true}).
+			Detail("status", schema.ColumnInfo{NotNull: true}).Detail("endpoint_id", schema.ColumnInfo{NotNull: true}).
+			Detail("response_status", schema.ColumnInfo{DBType: "integer"}).
 			Disable("create", "update", "delete", "restore")),
 	}
 }

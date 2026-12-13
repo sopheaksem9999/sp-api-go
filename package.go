@@ -382,7 +382,13 @@ func (p *Package) openAPISource(cfg Config, dispatcher *rpc.Dispatcher, server s
 	if cfg.AppURL != "" {
 		server = cfg.AppURL
 	}
-	return openapi.Source{Tables: p.registry.tables.List(), Dispatcher: dispatcher, Settings: openapi.Settings{
+	var documented map[string][]*rpc.Function
+	if cfg.AttachmentsEnabled {
+		documented = map[string][]*rpc.Function{
+			attachments.Table: attachments.DocFunctions(cfg.Attachments.DirectUpload, cfg.Attachments.PreviewURLEnabled),
+		}
+	}
+	return openapi.Source{Tables: p.registry.tables.List(), Dispatcher: dispatcher, TableFunctions: documented, Settings: openapi.Settings{
 		AppName: cfg.AppName, ContactEmail: cfg.AppEmail, ServerURL: server,
 		APIPrefix: cfg.Prefix, RPCPrefix: cfg.RPCPrefix,
 		TenantEnabled: cfg.EnableTenantID, TenantHeader: cfg.TenantHeader, TenantColumn: cfg.TenantColumn,

@@ -1,0 +1,2142 @@
+{
+ "paths": {
+  "/api/sp_attachments/rpc/create-upload-url": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Request a presigned upload URL for a direct browser upload",
+    "description": "Request a presigned upload URL for a direct browser upload\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsCreate-upload-urlPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "filename": {
+          "type": "string"
+         },
+         "content_type": {
+          "type": "string"
+         },
+         "visibility": {
+          "type": "string"
+         },
+         "folder_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "filename"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/complete-upload": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Persist an attachment after a direct upload",
+    "description": "Persist an attachment after a direct upload\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsComplete-uploadPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "upload_token": {
+          "type": "string"
+         },
+         "expires_at": {
+          "type": "integer"
+         },
+         "filename": {
+          "type": "string"
+         },
+         "content_type": {
+          "type": "string"
+         },
+         "visibility": {
+          "type": "string"
+         },
+         "file": {
+          "type": "string",
+          "format": "binary"
+         }
+        },
+        "required": [
+         "key",
+         "upload_token",
+         "expires_at"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/create-multipart-upload": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Start an S3 multipart upload",
+    "description": "Start an S3 multipart upload\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsCreate-multipart-uploadPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "filename": {
+          "type": "string"
+         },
+         "content_type": {
+          "type": "string"
+         },
+         "visibility": {
+          "type": "string"
+         },
+         "folder_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "filename"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/sign-multipart-part": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Sign an S3 multipart part",
+    "description": "Sign an S3 multipart part\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsSign-multipart-partPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "upload_id": {
+          "type": "string"
+         },
+         "upload_token": {
+          "type": "string"
+         },
+         "expires_at": {
+          "type": "integer"
+         },
+         "part_number": {
+          "type": "integer"
+         },
+         "visibility": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "key",
+         "upload_id",
+         "upload_token",
+         "expires_at",
+         "part_number"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/complete-multipart-upload": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Complete an S3 multipart upload",
+    "description": "Complete an S3 multipart upload\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsComplete-multipart-uploadPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "upload_id": {
+          "type": "string"
+         },
+         "upload_token": {
+          "type": "string"
+         },
+         "expires_at": {
+          "type": "integer"
+         },
+         "parts": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "part_number": {
+             "type": "integer"
+            },
+            "etag": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "visibility": {
+          "type": "string"
+         },
+         "folder_id": {
+          "type": "string"
+         },
+         "filename": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "key",
+         "upload_id",
+         "upload_token",
+         "expires_at",
+         "parts"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/abort-multipart-upload": {
+   "post": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Abort an S3 multipart upload",
+    "description": "Abort an S3 multipart upload\n\n**Authorization:** Bearer token required — function call (`isPublic=false` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsAbort-multipart-uploadPost",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean"
+          },
+          "data": {
+           "type": "object"
+          },
+          "meta": {
+           "type": "object"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "x-sp-auth": {
+     "auth": "bearer",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": false,
+     "public": false,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "upload_id": {
+          "type": "string"
+         },
+         "upload_token": {
+          "type": "string"
+         },
+         "expires_at": {
+          "type": "integer"
+         },
+         "visibility": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "key",
+         "upload_id",
+         "upload_token",
+         "expires_at",
+         "visibility"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sp_attachments/rpc/{id}/preview": {
+   "get": {
+    "tags": [
+     "Sp Attachments"
+    ],
+    "summary": "RPC - Serve an attachment inline using a signed preview URL",
+    "description": "Serve an attachment inline using a signed preview URL\n\n**Authorization:** Public — no authentication required (`isPublic=true` in config/records/tables/sp_attachments.php)",
+    "operationId": "tableRpcSp_attachmentsIdpreviewGet",
+    "parameters": [
+     {
+      "name": "X-Tenant-ID",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Tenant identifier header. Used to filter records by `tenant_id` when multi-tenant mode is enabled."
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "Id parameter",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "string",
+         "format": "binary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Bad request"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Unauthorized"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Forbidden",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Forbidden"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Function not found",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Function not found"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal Server Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "example": false
+          },
+          "message": {
+           "type": "string",
+           "example": "Internal server error"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "success",
+          "message",
+          "errors",
+          "meta"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "security": [],
+    "x-sp-auth": {
+     "auth": "public",
+     "mode": "function",
+     "flag": "isPublic",
+     "flag_value": true,
+     "public": true,
+     "permissions": [],
+     "middleware": [],
+     "tenant": false,
+     "source": "config/records/tables/sp_attachments.php"
+    }
+   }
+  }
+ }
+}
