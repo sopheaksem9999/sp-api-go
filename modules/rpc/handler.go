@@ -28,8 +28,10 @@ type Call struct {
 	Table    string
 	ID       string
 	Function string
-	Tenant   string
-	Actor    string
+	// Extra are the path segments after the function name.
+	Extra  []string
+	Tenant string
+	Actor  string
 	// Own restricts a record-scoped call to the caller's own rows (viewOwn).
 	Own *crud.OwnerScope
 	// Body decodes the JSON body; it is called only when the function runs.
@@ -54,6 +56,18 @@ func (s *Server) Serve(call Call) (res *web.Response, err error) {
 	r := call.Request
 	ctx := r.Context()
 	fn, params := s.Dispatcher.Lookup(call.Scope, call.Table, call.Function)
+	if fn != nil {
+		// A function with declared segments serves exactly that many, every
+		// other function none: `stats/x/y` and a bare `field-timeline` are 404.
+		if len(call.Extra) != len(fn.Segments) || (len(call.Extra) > 0 && params != nil) {
+			fn, params = nil, nil
+		} else if len(fn.Segments) > 0 {
+			params = map[string]string{}
+			for i, name := range fn.Segments {
+				params[name] = call.Extra[i]
+			}
+		}
+	}
 
 	var t *schema.TableSchema
 	if call.Scope != Global {

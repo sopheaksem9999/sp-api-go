@@ -211,3 +211,117 @@ func TestStatsCountsByEventUserAndEntity(t *testing.T) {
 		t.Fatalf("stats: %+v", d)
 	}
 }
+
+func seedField(t *testing.T, client *laraveltest.Client) {
+	t.Helper()
+	for _, j := range []audit.WriteJob{
+		{Event: "created", Table: "orders", EntityID: "5", UserID: "7", New: map[string]any{"id": 5, "status": "open"}},
+		{Event: "updated", Table: "orders", EntityID: "5", UserID: "8", Old: map[string]any{"status": "open"}, New: map[string]any{"status": "paid"}},
+		{Event: "updated", Table: "orders", EntityID: "5", UserID: "7", Old: map[string]any{"status": "paid"}, New: map[string]any{"status": "shipped"}},
+		{Event: "updated", Table: "orders", EntityID: "5", UserID: "7", Old: map[string]any{"note": "a"}, New: map[string]any{"note": "b"}},
+		{Event: "updated", Table: "orders", EntityID: "6", UserID: "7", Old: map[string]any{"status": "x"}, New: map[string]any{"status": "y"}},
+	} {
+		queuetest.Attempt(t, client.Context(), j).AssertSucceeded()
+	}
+}
+
+func TestFieldTimelineListsOnlyTheFieldsChangesNewestFirst(t *testing.T) {
+	client := as(app(t, nil), "7")
+	seedField(t, client)
+	res := client.Get("/api/v1/sp_audit_logs/rpc/field-timeline/orders/5/status").AssertOK().JSON[struct {
+		Data []map[string]any `json:"data"`
+	}]().Data
+	if len(res) != 3 {
+		t.Fatalf("created + two status updates, not the note change or another entity: %+v", res)
+	}
+	first := res[0]
+	if first["new_value"] != "shipped" || first["old_value"] != "paid" || first["event"] != "updated" || first["user_id"] == nil || first["audit_log_id"] == nil || first["created_at"] == nil {
+		t.Fatalf("newest first with the PHP row shape: %+v", first)
+	}
+	if last := res[2]; last["event"] != "created" || last["new_value"] != "open" || last["old_value"] != nil {
+		t.Fatalf("the creation event reports the value it set: %+v", last)
+	}
+	limited := client.Get("/api/v1/sp_audit_logs/rpc/field-timeline/orders/5/status?limit=1").AssertOK().JSON[struct {
+		Data []map[string]any `json:"data"`
+	}]().Data
+	if len(limited) != 1 {
+		t.Fatalf("limit: %+v", limited)
+	}
+}
+
+func TestFieldStatsAggregatesTheTimeline(t *testing.T) {
+	client := as(app(t, nil), "7")
+	seedField(t, client)
+	d := client.Get("/api/v1/sp_audit_logs/rpc/field-stats/orders/5/status").AssertOK().JSON[struct {
+		Data struct {
+			Total   float64            `json:"total_changes"`
+			Users   map[string]float64 `json:"changed_by_users"`
+			Values  map[string]float64 `json:"value_frequency"`
+			Current any                `json:"current_value"`
+			First   any                `json:"first_changed_at"`
+			Last    any                `json:"last_changed_at"`
+		} `json:"data"`
+	}]().Data
+	if d.Total != 3 || d.Users["7"] != 2 || d.Users["8"] != 1 || d.Values["paid"] != 1 || d.Values["shipped"] != 1 || d.Current != "shipped" || d.First == nil || d.Last == nil {
+		t.Fatalf("field stats: %+v", d)
+	}
+}
+
+func TestFieldRoutesNeedAllThreeSegments(t *testing.T) {
+	client := as(app(t, nil), "7")
+	client.Get("/api/v1/sp_audit_logs/rpc/field-timeline/orders/5").AssertStatus(404)
+	client.Get("/api/v1/sp_audit_logs/rpc/stats/orders/5/status").AssertStatus(404)
+}
+
+func TestFieldTimelineHidesExcludedAttributes(t *testing.T) {
+	client := as(app(t, map[string]string{"SP_API_AUDIT_EXCLUDED_ATTRIBUTES": "status"}), "7")
+	seedField(t, client)
+	res := client.Get("/api/v1/sp_audit_logs/rpc/field-timeline/orders/5/status").AssertOK().JSON[struct {
+		Data []any `json:"data"`
+	}]().Data
+	if len(res) != 0 {
+		t.Fatalf("an excluded attribute has no history: %+v", res)
+	}
+}
+
+type recordingAuthorizer struct{ asked *[][]string }
+
+func (a recordingAuthorizer) Allows(_ context.Context, _ access.AuthenticatedPrincipal, c access.Check) (bool, error) {
+	*a.asked = append(*a.asked, c.Permissions)
+	return true, nil
+}
+
+func TestAuditRPCsAskForTheManageAuditLogsGate(t *testing.T) {
+	var asked [][]string
+	client := as(app(t, nil, func(r *spapi.Registry) {
+		r.Authorizer(recordingAuthorizer{&asked})
+		r.AuthorizeRPC(func(_ context.Context, _ string, perms []string) bool {
+			asked = append(asked, perms)
+			return true
+		})
+	}), "7")
+	client.Get("/api/v1/sp_audit_logs/rpc/stats").AssertOK()
+	found := false
+	for _, p := range asked {
+		for _, n := range p {
+			if n == "manage-audit-logs" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("PHP gates the audit functions on the manage-audit-logs ability, asked %v", asked)
+	}
+}
+
+func TestAuditRowCarriesIPUserAgentAndRequestID(t *testing.T) {
+	client := as(app(t, nil), "7").WithHeader("User-Agent", "sp-test/1.0").WithHeader("X-Request-ID", "req-abc-1").WithIP("203.0.113.9")
+	jobs := queuetest.New(client)
+	client.PostJSON("/api/v1/accounts", map[string]any{"name": "Acme"}).AssertOK()
+	got := jobs.Pushed[audit.WriteJob]()[0].Job
+	if got.IPAddress != "203.0.113.9" || got.UserAgent != "sp-test/1.0" || got.RequestID != "req-abc-1" {
+		t.Fatalf("the job must carry the request: %+v", got)
+	}
+	queuetest.Attempt(t, client.Context(), got).AssertSucceeded()
+	client.AssertDatabaseHas("sp_audit_logs", db.Values{"ip_address": "203.0.113.9", "user_agent": "sp-test/1.0", "request_id": "req-abc-1"})
+}

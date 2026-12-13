@@ -84,6 +84,8 @@ func (s *Sink) Handle(ctx context.Context, e events.RecordMutated) error {
 	if !ok {
 		return nil
 	}
+	info := events.RequestInfoFrom(ctx)
+	job.IPAddress, job.UserAgent, job.RequestID = info.IP, info.UserAgent, info.RequestID
 	var err error
 	if s.opts.Queue != "" && s.opts.Queue != "default" {
 		_, err = queue.OnQueue(s.opts.Queue).Dispatch(ctx, job)

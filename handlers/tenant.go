@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheak/sp-api-go/events"
 )
 
 type tenantKey struct{}
@@ -22,6 +23,9 @@ func TenantID(ctx context.Context) (string, bool) {
 // context. When required is true a missing header is 10001.
 func Tenant(header string, required bool) web.Middleware {
 	return web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		r = r.WithContext(events.WithRequestInfo(r.Context(), events.RequestInfo{
+			IP: r.IP(), UserAgent: r.Header.Get("User-Agent"), RequestID: r.ID(),
+		}))
 		id := r.Header.Get(header)
 		if id == "" {
 			if required {

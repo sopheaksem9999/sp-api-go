@@ -211,9 +211,25 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		if cfg.EnableTenantID {
 			tenantColumn = cfg.TenantColumn
 		}
-		if err := p.registry.rpc.RegisterTable(audit.Table, "stats", audit.StatsHandler(tenantColumn),
-			rpc.Methods("GET"), rpc.Permissions("view"+cfg.PermissionSeparator+"audit_log")); err != nil {
-			return err
+		// PHP gates the three audit functions on the `manage-audit-logs` Gate
+		// ability (AuditLogController::authorizeManageAuditLogs), which the
+		// package's permission registrar answers as a permission of that name.
+		const manageAuditLogs = "manage-audit-logs"
+		fieldOpts := audit.FieldOptions{TenantColumn: tenantColumn, Excluded: cfg.AuditExcludedAttrs}
+		for _, fn := range []struct {
+			name     string
+			handler  rpc.Handler
+			segments []string
+			desc     string
+		}{
+			{"stats", audit.StatsHandler(tenantColumn), nil, "Get audit statistics"},
+			{"field-timeline", audit.TimelineHandler(fieldOpts), audit.Segments, "Get field timeline"},
+			{"field-stats", audit.StatsFieldHandler(fieldOpts), audit.Segments, "Get field statistics"},
+		} {
+			if err := p.registry.rpc.RegisterTable(audit.Table, fn.name, fn.handler, rpc.Methods("GET"),
+				rpc.Permissions(manageAuditLogs), rpc.Segments(fn.segments...), rpc.Describe(fn.desc)); err != nil {
+				return err
+			}
 		}
 		app.Jobs(audit.WriteJob{})
 		p.sinks = append(p.sinks, sink{name: "audit", run: audit.NewSink(opts, p.registry.tables).Handle})

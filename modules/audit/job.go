@@ -50,6 +50,10 @@ type WriteJob struct {
 	TenantColumn string `json:"tenant_column,omitempty"`
 	// UUIDKeys makes the job generate the row's id (record.id_type = uuid).
 	UUIDKeys bool `json:"uuid_keys,omitempty"`
+	// IPAddress, UserAgent and RequestID are the request that made the change.
+	IPAddress string `json:"ip_address,omitempty"`
+	UserAgent string `json:"user_agent,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // JobName is the queue name of the job.
@@ -99,7 +103,7 @@ func (j WriteJob) row(ctx context.Context) map[string]any {
 		"user_id": nullable(j.UserID), "event": j.Event,
 		"old_data": jsonOrNil(j.Old), "new_data": jsonOrNil(j.New),
 		"metadata":   jsonOrNil(j.metadata(now, changed)),
-		"ip_address": nil, "user_agent": nil, "request_id": nil,
+		"ip_address": nullable(j.IPAddress), "user_agent": nullable(j.UserAgent), "request_id": nullable(j.RequestID),
 		"created_at": now, "updated_at": now,
 	}
 	if j.TenantColumn != "" {
@@ -114,6 +118,13 @@ func (j WriteJob) row(ctx context.Context) map[string]any {
 func nullable(s string) any {
 	if s == "" {
 		return nil
+	}
+	return s
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "unknown"
 	}
 	return s
 }
@@ -149,7 +160,7 @@ func (j WriteJob) metadata(now time.Time, changed []string) map[string]any {
 		"field_changes": fields,
 		"change_summary": map[string]any{
 			"total_fields_changed": len(changed), "change_type": j.Event,
-			"user_agent": "unknown", "ip_address": "unknown", "session_id": nil,
+			"user_agent": orUnknown(j.UserAgent), "ip_address": orUnknown(j.IPAddress), "session_id": nil,
 		},
 		"user_id": nullable(j.UserID), "user_name": "Unknown",
 	}

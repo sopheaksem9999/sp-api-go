@@ -36,6 +36,7 @@ func (h CRUD) rpcCall(scope rpc.Scope) web.Handler {
 			Table:    r.PathValue("table"),
 			ID:       r.PathValue("id"),
 			Function: r.PathValue("function"),
+			Extra:    extraSegments(r),
 			Tenant:   tenant,
 			Actor:    actor,
 			Own:      own,
@@ -64,4 +65,22 @@ func (h CRUD) rpcRoutes(route *routing.Router) {
 	route.Match(rpc.DefaultMethods, "/"+p+"/{function}", h.rpcCall(rpc.Global))
 	route.Match(rpc.DefaultMethods, "/{table}/"+p+"/{function}", h.rpcCall(rpc.Table))
 	route.Match(rpc.DefaultMethods, "/{table}/{id}/"+p+"/{function}", h.rpcCall(rpc.Record))
+	// Table functions with path parameters (audit `field-timeline/{type}/{id}/{field}`).
+	// One and two extra segments would overlap `/{table}/{id}/{rpc}/{function}`
+	// and are not offered; the router rejects patterns where neither is more
+	// specific.
+	route.Match(rpc.DefaultMethods, "/{table}/"+p+"/{function}/{s1}/{s2}", h.rpcCall(rpc.Table))
+	route.Match(rpc.DefaultMethods, "/{table}/"+p+"/{function}/{s1}/{s2}/{s3}", h.rpcCall(rpc.Table))
+}
+
+func extraSegments(r *web.Request) []string {
+	var out []string
+	for _, k := range []string{"s1", "s2", "s3"} {
+		v := r.PathValue(k)
+		if v == "" {
+			break
+		}
+		out = append(out, v)
+	}
+	return out
 }

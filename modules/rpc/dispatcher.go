@@ -91,6 +91,10 @@ type Function struct {
 	Public      bool
 	Permissions []string // any one of them; the call then always needs a principal
 	Description string
+	// Segments names the extra path segments after the function name
+	// (`field-timeline/{entityType}/{entityId}/{field}`): the call must carry
+	// exactly that many, bound by name into Context.Params.
+	Segments []string
 
 	param string // the parameter name when Name is `{param}`
 }
@@ -133,6 +137,9 @@ func Permissions(names ...string) Option {
 		}
 	}
 }
+
+// Segments declares the extra path parameters that follow the function name.
+func Segments(names ...string) Option { return func(f *Function) { f.Segments = names } }
 
 // Describe documents the function.
 func Describe(text string) Option { return func(f *Function) { f.Description = text } }
