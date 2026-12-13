@@ -22,6 +22,10 @@ import (
 	"github.com/sopheak/sp-api-go/schema"
 )
 
+// TableHook serves the table-scope call fn (with its extra path segments) of one
+// table, or returns nil to leave the call to the function registry.
+type TableHook func(r *web.Request, h CRUD, fn string, extra []string) *web.Response
+
 // CRUD serves the generic table endpoints.
 type CRUD struct {
 	Service   *crud.Service
@@ -42,6 +46,16 @@ type CRUD struct {
 	// in (nil: no caching). Debug turns on the X-Debug diagnostics.
 	Cache *querycache.Service
 	Debug bool
+
+	// TableRPC lets a module answer the table-scope calls of its own table
+	// (`/{table}/{rpc}/...`) before the function registry: the hook returns nil
+	// for a call it does not serve. It exists for routes the registry cannot
+	// describe (`{id}/view`, one extra segment after a `{param}` name).
+	TableRPC map[string]TableHook
+	// UploadLimit, when above zero, is the request body limit of the table
+	// function route (`/{table}/{rpc}/{function}`), for a TableRPC module that
+	// takes uploads.
+	UploadLimit int64
 
 	// DocsEnabled says the `docs` prefix is the documentation (a table named
 	// `docs` is then unreachable); without it `docs` is an ordinary table name.
@@ -181,6 +195,18 @@ func (h CRUD) resolve(r *web.Request, actions ...access.Action) (*schema.TableSc
 	if res := h.reservedGuard(r, name); res != nil {
 		return nil, crud.Caller{}, res
 	}
+	return h.authorize(r, name, false, actions...)
+}
+
+// Authorize is resolve for a function a module serves itself on table name: the
+// same 404, 401, 403 order and the same own-records caller. The `disable`
+// switches of the table do not apply (a module that turns off the generic
+// create still serves its own upload).
+func (h CRUD) Authorize(r *web.Request, name string, actions ...access.Action) (*schema.TableSchema, crud.Caller, *web.Response) {
+	return h.authorize(r, name, true, actions...)
+}
+
+func (h CRUD) authorize(r *web.Request, name string, ownRoute bool, actions ...access.Action) (*schema.TableSchema, crud.Caller, *web.Response) {
 	t, ok := h.Service.Tables().Get(name)
 	if !ok {
 		return nil, crud.Caller{}, envelope.Failure(r, envelope.NewError(
@@ -193,7 +219,7 @@ func (h CRUD) resolve(r *web.Request, actions ...access.Action) (*schema.TableSc
 	}
 	rules := access.RulesFor(t)
 	for _, a := range actions {
-		if disabled(t, a) {
+		if !ownRoute && disabled(t, a) {
 			return nil, crud.Caller{}, envelope.Failure(r, forbidden())
 		}
 		decision, err := h.Access.Decide(r.Context(), rules, a)
