@@ -433,7 +433,7 @@ func TestFullRouteSetHasNoAmbiguousPair(t *testing.T) {
 	client.PostJSON("/api/v1/rpc/upsert", nil).AssertStatus(401)
 	client.PostJSON("/api/v1/rpc/anything", nil).AssertStatus(401)
 	client.PostJSON("/api/v1/mcp/schema", nil).AssertStatus(501)
-	client.Get("/api/v1/docs/openapi.json").AssertStatus(501)
+	client.Get("/api/v1/docs/openapi.json").AssertOK()
 	client.PostJSON("/api/v1/accounts/upsert?match_on=email", map[string]any{"name": "z", "email": "z@x.test"}).AssertOK()
 	client.Get("/api/v1/accounts/upsert").AssertNotFound()
 	client.PutJSON("/api/v1/mcp/schema", nil).AssertMethodNotAllowed().AssertHeader("Allow", "POST")

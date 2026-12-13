@@ -42,6 +42,10 @@ type CRUD struct {
 	// in (nil: no caching). Debug turns on the X-Debug diagnostics.
 	Cache *querycache.Service
 	Debug bool
+
+	// DocsEnabled says the `docs` prefix is the documentation (a table named
+	// `docs` is then unreachable); without it `docs` is an ordinary table name.
+	DocsEnabled bool
 }
 
 // Routes mounts the table endpoints. Reserved prefixes (mcp, docs, the RPC
@@ -153,7 +157,9 @@ func (h CRUD) reservedGuard(r *web.Request, table string) *web.Response {
 	case "mcp":
 		return methodNotAllowed(r, "POST")
 	case "docs":
-		return methodNotAllowed(r, "GET")
+		if h.DocsEnabled {
+			return methodNotAllowed(r, "GET")
+		}
 	case h.RPCPrefix:
 		return notFoundResponse(r)
 	}

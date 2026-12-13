@@ -9,6 +9,7 @@ import (
 	"go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"github.com/sopheak/sp-api-go/access"
 	"github.com/sopheak/sp-api-go/crud"
@@ -16,6 +17,7 @@ import (
 	"github.com/sopheak/sp-api-go/handlers"
 	"github.com/sopheak/sp-api-go/modules/audit"
 	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/openapi"
 	"github.com/sopheak/sp-api-go/modules/realtime"
 	"github.com/sopheak/sp-api-go/modules/rpc"
 	"github.com/sopheak/sp-api-go/modules/webhooks"
@@ -263,6 +265,14 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	records, dispatcher := p.records, p.registry.rpc
 	app.Services(p)
 	app.Errors(webErrors(handlers.Renderer{Prefix: prefix, Skip: []string{"/mcp"}}))
+	if cfg.DocsEnabled {
+		docs := p.docs(cfg, dispatcher)
+		app.Bare(func(route *routing.Router, _ *config.Config) {
+			// No tenant middleware: the docs describe the API, they read no tenant data.
+			docs.APIRoutes(route.Prefix(prefix).JSON())
+			docs.WebRoutes(route)
+		})
+	}
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
 		handlers.Reserved(api)
@@ -272,10 +282,41 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
 			RPC:    &rpc.Server{Dispatcher: dispatcher, Records: records},
 			Access: gate, OwnerColumns: cfg.OwnerColumns,
-			Cache: p.cache, Debug: cfg.Debug,
+			Cache: p.cache, Debug: cfg.Debug, DocsEnabled: cfg.DocsEnabled,
 		}.Routes(api)
 	})
 	return nil
+}
+
+// docs builds the documentation routes of the package.
+func (p *Package) docs(cfg Config, dispatcher *rpc.Dispatcher) openapi.Docs {
+	gate := p.gate
+	return openapi.Docs{
+		Private: cfg.DocsPrivate,
+		Source: func(r *web.Request) openapi.Source {
+			server := cfg.AppURL
+			if server == "" {
+				server = r.Root()
+			}
+			return openapi.Source{Tables: p.registry.tables.List(), Dispatcher: dispatcher, Settings: openapi.Settings{
+				AppName: cfg.AppName, ContactEmail: cfg.AppEmail, ServerURL: server,
+				APIPrefix: cfg.Prefix, RPCPrefix: cfg.RPCPrefix,
+				TenantEnabled: cfg.EnableTenantID, TenantHeader: cfg.TenantHeader, TenantColumn: cfg.TenantColumn,
+				PerPageMax: cfg.PerPageMax, DefaultPerPage: cfg.DefaultPerPage, IDType: cfg.IDType,
+				BulkOperations: cfg.BulkOperations, SkipTotalDefault: cfg.SkipTotalDefault,
+				PaginationMode: "cursor", CursorColumn: "id", CursorComposite: cfg.CursorComposite,
+				FilterDocumentationURL: cfg.FilterDocsURL,
+			}}
+		},
+		Authenticated: func(r *web.Request) bool {
+			_, ok := gate.Principal(r.Context())
+			return ok
+		},
+		Login: openapi.Login{
+			Endpoint: cfg.DocsLoginAPI, Email: cfg.DocsEmail, AppURL: cfg.AppURL,
+			AllowPrivate: cfg.DocsLoginAllowsPrivate(),
+		},
+	}
 }
 
 // registerBuiltinTables serves the built-in tables of the enabled modules over

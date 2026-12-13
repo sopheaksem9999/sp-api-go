@@ -55,6 +55,18 @@ type Config struct {
 
 	TenantColumn string // SP_API_TENANT_COLUMN: the tenant column of the built-in tables (PHP record.tenant_column)
 
+	AppName  string // APP_NAME: the document title
+	AppURL   string // APP_URL: servers[0].url and the host the docs login may call
+	AppEmail string // APP_EMAIL: info.contact.email
+
+	DocsEnabled                     bool   // SP_LARAVEL_API_DOCS_ENABLED (Go only; PHP has no switch): false leaves out /{api}/docs/* and /api-docs*
+	DocsPrivate                     bool   // SP_LARAVEL_API_DOCS_PRIVATE: /{api}/docs/* answer 404, /api-docs/openapi.json needs a signed-in caller
+	DocsAllowPrivateIPs             bool   // SP_LARAVEL_API_DOCS_ALLOW_PRIVATE_IPS: the docs login may reach loopback and private addresses (local and testing only)
+	DocsAllowPrivateIPsInProduction bool   // SP_LARAVEL_API_DOCS_ALLOW_PRIVATE_IPS_IN_PRODUCTION: keeps the switch above effective elsewhere
+	DocsEmail                       string // SP_LARAVEL_API_DOCS_EMAIL: the one username the docs login accepts
+	DocsLoginAPI                    string // SP_LARAVEL_API_DOCS_LOGIN_API (PHP api_docs.login_api)
+	FilterDocsURL                   string // SP_LARAVEL_API_FILTER_DOCUMENTATION_URL
+
 	AttachmentsEnabled bool // SP_ATTACHMENTS_ENABLED
 	MCPAttachments     bool // SP_MCP_ATTACHMENTS
 }
@@ -91,16 +103,26 @@ func ReadConfig(env *config.Env) Config {
 		WebhooksAllowPrivate: env.Bool("SP_LARAVEL_API_WEBHOOKS_ALLOW_PRIVATE_IPS", false),
 		WebhooksTenantRate:   env.Int("SP_API_WEBHOOKS_TENANT_RATE", 4),
 
-		BroadcastEvents:     env.Bool("SP_BROADCAST_EVENTS", false),
-		BroadcastTables:     csv(env.String("SP_BROADCAST_TABLES", "")),
-		BroadcastNow:        env.Bool("SP_BROADCAST_NOW", false),
-		PermissionsEnabled:  env.Bool("SP_PERMISSIONS_ENABLED", env.Bool("SP_PERMISSION_ENABLED", false)),
-		PermissionsCacheTTL: env.Int("SP_PERMISSIONS_CACHE_TTL", 3600),
-		PermissionSeparator: env.String("SP_PERMISSION_SEPARATOR", ":"),
-		OwnRecordsPrefix:    env.String("SP_OWN_RECORDS_PERMISSION_PREFIX", "viewOwn"),
-		OwnerColumns:        ownerColumns(env.String("SP_OWN_RECORDS_OWNER_COLUMNS", "created_by_id,created_by")),
-		AttachmentsEnabled:  env.Bool("SP_ATTACHMENTS_ENABLED", true),
-		MCPAttachments:      env.Bool("SP_MCP_ATTACHMENTS", false),
+		BroadcastEvents:                 env.Bool("SP_BROADCAST_EVENTS", false),
+		BroadcastTables:                 csv(env.String("SP_BROADCAST_TABLES", "")),
+		BroadcastNow:                    env.Bool("SP_BROADCAST_NOW", false),
+		PermissionsEnabled:              env.Bool("SP_PERMISSIONS_ENABLED", env.Bool("SP_PERMISSION_ENABLED", false)),
+		PermissionsCacheTTL:             env.Int("SP_PERMISSIONS_CACHE_TTL", 3600),
+		PermissionSeparator:             env.String("SP_PERMISSION_SEPARATOR", ":"),
+		OwnRecordsPrefix:                env.String("SP_OWN_RECORDS_PERMISSION_PREFIX", "viewOwn"),
+		OwnerColumns:                    ownerColumns(env.String("SP_OWN_RECORDS_OWNER_COLUMNS", "created_by_id,created_by")),
+		AppName:                         env.String("APP_NAME", "Laravel"),
+		AppURL:                          strings.TrimRight(env.String("APP_URL", ""), "/"),
+		AppEmail:                        env.String("APP_EMAIL", ""),
+		DocsEnabled:                     env.Bool("SP_LARAVEL_API_DOCS_ENABLED", true),
+		DocsPrivate:                     env.Bool("SP_LARAVEL_API_DOCS_PRIVATE", false),
+		DocsAllowPrivateIPs:             env.Bool("SP_LARAVEL_API_DOCS_ALLOW_PRIVATE_IPS", false),
+		DocsAllowPrivateIPsInProduction: env.Bool("SP_LARAVEL_API_DOCS_ALLOW_PRIVATE_IPS_IN_PRODUCTION", false),
+		DocsEmail:                       env.String("SP_LARAVEL_API_DOCS_EMAIL", ""),
+		DocsLoginAPI:                    env.String("SP_LARAVEL_API_DOCS_LOGIN_API", "/v1/auth/login"),
+		FilterDocsURL:                   env.String("SP_LARAVEL_API_FILTER_DOCUMENTATION_URL", ""),
+		AttachmentsEnabled:              env.Bool("SP_ATTACHMENTS_ENABLED", true),
+		MCPAttachments:                  env.Bool("SP_MCP_ATTACHMENTS", false),
 	}
 }
 
@@ -177,4 +199,11 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_MCP_ATTACHMENTS is true, but the attachments module is disabled (SP_ATTACHMENTS_ENABLED)")
 	}
 	return nil
+}
+
+// DocsLoginAllowsPrivate reports whether the docs login may call loopback and
+// private addresses: the switch is development-only and ignored elsewhere unless
+// the in-production opt-in is also set.
+func (c Config) DocsLoginAllowsPrivate() bool {
+	return c.DocsAllowPrivateIPs && (c.Debug || c.DocsAllowPrivateIPsInProduction)
 }

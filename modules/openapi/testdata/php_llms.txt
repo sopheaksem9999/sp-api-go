@@ -1,0 +1,39 @@
+# SP Laravel API Agent Contract
+
+This API is private/internal. Prefer OpenAPI as the source of truth.
+
+## OpenAPI
+
+- Schema URL: http://localhost/api/v1/docs/openapi.json
+- Content-Type: application/vnd.oai.openapi+json
+- Auth: Bearer token
+- Tenant header: X-Tenant-ID (maps to tenant_id)
+
+## Key Notes
+
+- OpenAPI schema is the only source of truth for modules, fields, and relationships.
+- Do not duplicate or hardcode relationship details from this MDX document.
+- Read relationship metadata from `paths` + `components.schemas` in OpenAPI.
+- If OpenAPI and any prose differ, always follow OpenAPI.
+
+## Endpoint Patterns
+
+- List: /api/v1/{table}
+- Detail: /api/v1/{table}/{id}
+- Create: POST /api/v1/{table}
+- Update: PUT|PATCH /api/v1/{table}/{id}
+- Delete: DELETE /api/v1/{table}/{id}
+- Global RPC: /api/v1/rpc/{functionName}
+- Table RPC: /api/v1/{table}/rpc/{functionName}
+
+## Runtime Snapshot
+
+- Configured tables: 5
+- Configured global functions: 2
+
+## Agent Rules
+
+- Do not invent fields or endpoints.
+- Generate frontend types and API clients from OpenAPI schema URL.
+- Use error_code and message from API responses for UI handling.
+- Respect tenant header and auth on every request.

@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+
+namespace Sopheak\Core\Tests\Feature;
+
+use Illuminate\Support\Facades\Config;
+use Sopheak\Core\Enums\RecordColumnTypeEnum as T;
+use Sopheak\Core\Services\OpenApiService;
+use Sopheak\Core\Tests\TestCase;
+use Sopheak\Core\Types\RecordBelongsToType;
+use Sopheak\Core\Types\RecordColumnType;
+use Sopheak\Core\Types\RecordFunctionType;
+use Sopheak\Core\Types\RecordHasManyType;
+use Sopheak\Core\Types\RecordSchemaType as S;
+use Sopheak\Core\Types\RecordTablePublic;
+use Sopheak\Core\Types\RecordTableType;
+use Sopheak\Core\Utilities\SchemaRegistryUtils;
+
+class GoldenTest extends TestCase
+{
+    public function test_golden(): void
+    {
+        Config::set('app.name', 'Golden');
+        Config::set('app.url', 'http://localhost');
+        Config::set('record.api_prefix', 'api/v1');
+        Config::set('record.rpc_prefix', 'rpc');
+        Config::set('record.enable_tenant_id', true);
+        Config::set('record.tenant_header', 'X-Tenant-ID');
+        Config::set('record.pagination.default_mode', 'cursor');
+        Config::set('record.tables', [
+            'categories' => new RecordTableType(
+                table: 'categories', pmsName: 'categories',
+                columns: [
+                    'id' => new RecordColumnType(type: T::BIGINT, nullable: false, primary: true, autoIncrement: true),
+                    'name' => new RecordColumnType(type: T::STRING, nullable: false),
+                    'slug' => new RecordColumnType(type: T::STRING),
+                ],
+                relationships: ['products' => new RecordHasManyType(table: 'products', foreignKey: 'category_id')],
+            ),
+            'products' => new RecordTableType(
+                table: 'products', pmsName: 'products', softDeletes: true, hasTenantId: true, versionColumn: 'version',
+                permissions: ['create' => ['products.create', 'products.manage']],
+                columns: [
+                    'id' => new RecordColumnType(type: T::BIGINT, nullable: false, primary: true, autoIncrement: true),
+                    'category_id' => new RecordColumnType(type: T::BIGINT),
+                    'name' => new RecordColumnType(type: T::STRING, nullable: false),
+                    'price' => new RecordColumnType(type: T::DECIMAL, nullable: false),
+                    'qty' => new RecordColumnType(type: T::INTEGER),
+                    'status' => new RecordColumnType(type: T::STRING),
+                    'active' => new RecordColumnType(type: T::BOOLEAN),
+                    'meta' => new RecordColumnType(type: T::JSON),
+                    'launched_on' => new RecordColumnType(type: T::DATE),
+                    'secret' => new RecordColumnType(type: T::STRING),
+                    'version' => new RecordColumnType(type: T::INTEGER),
+                    'tenant_id' => new RecordColumnType(type: T::BIGINT),
+                    'created_at' => new RecordColumnType(type: T::DATETIME),
+                    'updated_at' => new RecordColumnType(type: T::DATETIME),
+                    'deleted_at' => new RecordColumnType(type: T::DATETIME),
+                ],
+                columnHiddens: ['secret'],
+                searchable: ['name'],
+                relationships: ['category' => new RecordBelongsToType(table: 'categories', foreignKey: 'category_id', ownerKey: 'id')],
+                functions: [
+                    '{sku}' => new RecordFunctionType(httpMethod: 'GET', class: 'App\\Fake', functionName: 'lookup', pmsName: 'products', description: 'Lookup by SKU'),
+                    'restock' => new RecordFunctionType(
+                        httpMethod: 'POST', class: 'App\\Fake', functionName: 'restock', pmsName: 'products',
+                        description: 'Restock a product',
+                        payloadSchema: S::object(['sku' => S::string('Stock unit'), 'qty' => S::integer(minimum: 1)], ['sku', 'qty']),
+                        querySchema: S::object(['dry_run' => S::boolean('Preview only')]),
+                        responseSchema: S::object(['ok' => S::boolean()], ['ok']),
+                    ),
+                ],
+            ),
+            'notes' => new RecordTableType(
+                table: 'notes', pmsName: 'notes', public: new RecordTablePublic(read: true, write: false),
+                isAuthRead: false, canDelete: false,
+                columns: [
+                    'id' => new RecordColumnType(type: T::UUID, nullable: false, primary: true),
+                    'body' => new RecordColumnType(type: T::TEXT, nullable: false),
+                ],
+            ),
+        ]);
+        Config::set('record.global_functions', [
+            'ping' => new RecordFunctionType(httpMethod: 'GET', class: 'App\\Fake', functionName: 'ping', isPublic: true, description: 'Health check'),
+            'status' => new RecordFunctionType(httpMethod: ['GET', 'POST'], class: 'App\\Fake', functionName: 'report', pmsName: 'reports', name: 'Run report', payloadSchema: S::object(['verbose' => S::boolean()])),
+        ]);
+        SchemaRegistryUtils::refresh();
+        $spec = OpenApiService::generateInternal();
+        $spec['paths'] = array_filter($spec['paths'], fn ($k) => !str_contains($k, 'sp_'), ARRAY_FILTER_USE_KEY);
+        $spec['components']['schemas'] = array_filter($spec['components']['schemas'], fn ($k) => !str_starts_with($k, 'Sp_'), ARRAY_FILTER_USE_KEY);
+        $spec['tags'] = array_values(array_filter($spec['tags'], fn ($t) => !str_starts_with($t['name'], 'Sp ')));
+        $out = __DIR__ . '/out';
+        @mkdir($out);
+        file_put_contents($out . '/openapi.json', json_encode($spec, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        file_put_contents($out . '/llms.txt', OpenApiService::generateLlmMdx());
+        $this->assertTrue(true);
+    }
+}

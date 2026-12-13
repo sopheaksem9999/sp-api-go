@@ -1,0 +1,311 @@
+# API Documentation
+
+A powerful, flexible API for accessing system data with advanced filtering, relationships, and performance optimizations.
+
+## 📋 What This API Does
+
+This API provides **unified access** to all tables through a single endpoint pattern:
+- **CRUD Operations**: Create, read, update, delete records
+- **Dynamic Filtering**: Extended operator set with grouped logical expressions  
+- **Relationship Embedding**: Load related data in a single request
+- **Bulk Operations**: Process multiple records efficiently
+- **Custom Functions**: Execute business logic via RPC endpoints
+
+## 🔑 Authentication
+
+Endpoints document their auth requirement per operation (see each operation's `**Authorization:**` block and the `x-sp-auth` extension):
+
+- **Public** operations (e.g. `isAuthRead=false`, `isAuthWrite=false`, or a function with `isPublic=true`) need no token.
+- **All other operations** require a valid API token in the `Authorization` header:
+```
+Authorization: Bearer <your-api-token>
+```
+
+Required permission scopes (when configured) and route middleware are listed in the same per-operation documentation.
+
+## Error Code
+
+Every API response includes an integer `error_code` that provides a stable, machine-readable error identifier.
+
+Common values:
+- `0` (**SUCCESS**) – Request processed successfully.
+- `10000` (**GENERAL_ERROR**) – Unclassified error when no more specific code applies.
+- `10001` (**INVALID_TENANT_ID**) – Reserved; not currently returned. A missing tenant header answers `422` with `10004`.
+- `10002` (**INVALID_ACCESS**) – Authentication failed or access token is invalid.
+- `10003` (**INVALID_TOKEN**) – Token is malformed, expired, or not accepted.
+- `10004` (**INVALID_REQUEST**) – Request payload or parameters are invalid (validation errors).
+- `10005` (**INVALID_RESOURCE**) – The requested resource identifier is invalid.
+- `10006` (**INVALID_PERMISSION**) – User lacks the required permission scope.
+- `10007` (**INVALID_CREDENTIAL**) – Provided credentials are incorrect.
+- `10008` (**PERMISSION_DENIED**) – Authenticated but not allowed to perform this operation.
+- `10009` (**RESOURCE_NOT_FOUND**) – Entity or endpoint not found.
+- `10010` (**INTERNAL_SERVER_ERROR**) – Unexpected server-side error.
+- `10011` (**UNKNOWN_ERROR**) – Error cause cannot be determined.
+- `10012` (**TENANT_NOT_FOUND**) – Tenant does not exist.
+- `10013` (**TENANT_DISABLED**) – Tenant is disabled.
+- `10014` (**NO_TENANT_PMS_ACCESS**) – Tenant has no PMS access for this operation.
+
+Clients should always branch on `error_code` instead of parsing the human-readable `message`.
+
+## 🔒 Error Handling
+
+All API responses follow this structure:
+```json
+{
+    "success": true,
+    "error_code": 0,
+    "data": {},
+    "meta": {
+        "request_id": "f9c4d1e2-9b0c-4f8a-9b8a-123456789abc"
+    }
+}
+```
+
+On error, the structure is:
+```json
+{
+    "success": false,
+    "error_code": 10009,
+    "message": "Resource not found",
+    "errors": [],
+    "meta": {
+        "request_id": "f9c4d1e2-9b0c-4f8a-9b8a-123456789abc"
+    }
+}
+```
+
+## 🚀 Getting Started
+
+### Basic Usage
+```bash
+# Get all paid invoices
+GET /{{API_PREFIX}}/invoices?status=eq.PAID
+
+# Search customers by name
+GET /{{API_PREFIX}}/customers?name=like.John
+
+# Get products in price range
+GET /{{API_PREFIX}}/products?price=between.100,1000
+```
+
+Primary keys are governed by `record.id_type`: `integer` (auto-increment) by default, or `uuid` — UUIDs are generated server-side when the `id` is omitted on create, and may be supplied by the client.
+
+### Documentation References
+- Interactive package docs: https://sp-laravel-api-docs.vercel.app/#/
+- Runtime OpenAPI JSON: /{{API_PREFIX}}/docs/openapi.json
+- Runtime API docs UI: /{{API_PREFIX}}/docs
+- Full Markdown guide: docs/api-documentation.md
+
+### Load Related Data
+```bash
+# Get invoices with customer and items
+GET /{{API_PREFIX}}/invoices?select=id,ref_number,customer:customers(id,name),items(*)
+
+# Get users with their roles
+GET /{{API_PREFIX}}/users?select=id,name,roles(id,name)
+```
+
+## 🏢 Multi-Tenant Header
+
+If multi-tenant mode is enabled (`record.enable_tenant_id=true`) and the table is configured with `hasTenantId=true`, include the tenant header on requests:
+```bash
+{{TENANT_HEADER}}: <tenant-id>
+```
+Records are filtered by the `{{TENANT_COLUMN}}` column.
+
+## 🧩 Middleware Map (Public / Auth / Subscription)
+
+You can configure route middleware stacks per action and per table in `config/sp-record.php` using `middleware_map`.
+
+```php
+"middleware_map" => [
+  "default" => [
+    "read" => [],
+    "write" => ["auth:sanctum"],
+  ],
+  "tables" => [
+    "customers" => ["read" => []],
+    "bills" => ["write" => ["auth:sanctum", "subscribed"]],
+  ],
+]
+```
+
+## 🚦 Rate Limits
+
+Routes are throttled via the `throttle:api-reads`, `throttle:api-writes`, and `throttle:api-functions` buckets (defined in the host application's `AppServiceProvider`). `record.rate_limits` in `config/sp-record.php` is a declaration only: the package reads it for `sp-laravel-api:validate` and does **not** enforce it. Set the limits of the three buckets in your application's `RateLimiter`. An over-limit request answers `429` in the standard error envelope with `Retry-After`. Declared shape:
+
+```php
+"rate_limits" => [
+  "users" => [
+    "create" => ["limit" => 50, "decay_minutes" => 1],
+  ],
+],
+```
+
+Declared (not enforced) overrides for this API:{{RATE_LIMITS}}
+
+## 🔧 Key Features
+
+### Filtering & Search
+- **Equality**: `eq` (equal), `neq` (not equal)
+- **Text Search**: `like`/`contains` (contains), `ilike`, `starts_with`, `ends_with`, `not_like`, `regex`, `match`, `imatch`
+- **Comparisons**: `gt` (greater than), `lt` (less than), `gte` (greater/equal), `lte` (less/equal)
+- **Lists**: `in` (value in list), `not_in` (value not in list), `between`, `not_between`
+- **Date Filters**: `date_eq`, `date_gt`, `date_lt`, `date_gte`, `date_lte`
+- **Null Checks**: `is` (is null), `is_not` (is not null), `empty` (null or empty), `not_empty`
+- **Advanced**: `not.<operator>` syntax, `any/all` modifiers (example: `name=like(any).{ACME,SHOP}`), grouped logic `and=(...)` and `or=(...)`
+- **Postgres Native**: `fts`, `plfts`, `phfts`, `wfts`, `cs`, `cd`, `ov`, `sl`, `sr`, `nxl`, `nxr`, `adj`
+- **Compatibility**: If an operator is not supported by the current database driver, API returns a validation error
+- **Common mistake**: filters are top-level query parameters in the form `{column}={operator}.{value}` (e.g. `created_at=gte.2026-08-01`). Bracket-style filters such as `filter[column]=value` or `filter[column][operator]=value` are **not** a supported syntax — they either silently filter nothing or return a `422` explaining the correct format.
+
+### Grouped Logic Examples
+- `vendor_id=eq.27&or=(balance_due.gt.0,id.eq.5)`
+- `vendor_id=eq.27&and=(or(balance_due.gt.0,id.eq.5),id.neq.2)`
+- `id=in.(5,6,9)` and legacy `id=in.5,6,9` are both supported
+
+### Column Selection
+- **Basic**: `select=id,name,email` (specific columns)
+- **All Columns**: `select=*` (all table columns)
+- **Relationships**: `select=id,name,customer:customers(id,name)` (include related data)
+- **Nested**: `select=id,items(id,name,product:products(*))` (deep relationships)
+- **Mixed**: `select=*,customer:customers(id,name),items(*)` (combine table and relationship columns)
+- **Depth**: relationship nesting is limited to `{{MAX_DEPTH}}` levels (config `record.max_depth`)
+
+<h3 id="relationship-write-payload-guide">Relationship Write Payload Guide</h3>
+
+This section describes payload format for write endpoints (`POST`, `PUT`, `PATCH`) based on `RecordRelationshipsEnum`.
+
+| Enum Type | Payload Support | Payload Shape |
+|---|---|---|
+| `BELONGS_TO` | ✅ FK scalar only | `customer_id: 10` |
+| `HAS_MANY` | ✅ alias array | `items: [1, {"id": 2}, {"name": "Line A"}]` |
+| `BELONGS_TO_MANY` | ✅ alias array | `roles: [1, {"id": 2}]` |
+| `HAS_MANY_THROUGH` | ✅ alias array | `tasks: [3, {"id": 4}]` |
+| `MORPH_MANY` | ✅ alias array | `comments: [1, {"id": 2}]` |
+| `MORPH_TO_MANY` | ✅ alias array | `roles: [1, {"id": 2}]` |
+| `MORPH_BY_MANY` | ✅ alias array | `tags: [1, {"id": 2}]` |
+| `SPATIE_PERMISSION` | ✅ alias array | `roles: [1, {"id": 2}]` |
+| `HAS_ONE` | ⚠️ schema-dependent | Prefer scalar FK-style field |
+| `HAS_ONE_THROUGH` | ⚠️ not direct alias write | Use main table fields or custom function |
+| `MORPH_TO` | ⚠️ morph columns | `commentable_type`, `commentable_id` |
+| `MORPH_ONE` | ⚠️ schema-dependent | Prefer scalar FK-style field |
+
+**Write payload examples**
+```json
+{
+  "customer_id": 10,
+  "items": [
+    1,
+    {"id": 2},
+    {"name": "Line A", "qty": 1},
+    {"id": 5, "_delete": true}
+  ],
+  "roles": [1, {"id": 2}]
+}
+```
+
+Full relationship examples and payload guides: https://sp-laravel-api-docs.vercel.app/#/
+
+### Ordering & Sorting
+- **Basic**: `sortby=name&order=asc` (sort by column)
+- **Direction**: `order=desc` (default) or `order=asc`
+- **Table Qualified**: `sortby=table.column` (explicit table reference)
+- **Default**: Falls back to `id` or first available column if invalid
+- **Validation**: Only allows columns that exist in table schema
+
+### Pagination
+- **Traditional**: `page=1&per_page=25` (offset-based for small datasets)
+- **Cursor-Based**: `cursor=12345&direction=next` (high-performance for large datasets — use when cursor parameter present, or when `pagination.default_mode=cursor`)
+- **Cursor follows the sort**: the cursor pages on whatever column the list is sorted by, so `sortby=created_at` pages on `created_at`. `meta.cursor_column` reports it. Pass `meta.cursor` back **verbatim** — when paging on a non-key column it is an opaque token (`c1.…`) carrying both the sort value and a tie-breaking key, not a readable value.
+- **Custom Cursor**: `cursor_column=created_at` (override the paging column; configurable default via `pagination.cursor.default_column`)
+- **Composite**: multi-column cursors are applied automatically when the paging column is not the primary key, so rows sharing a sort value are neither repeated nor skipped (toggle via `pagination.cursor.composite_enabled`)
+- **Total Control**: `total=false` omits the total count query for performance; `total=true` includes totals even when `pagination.skip_total_default=true`. Legacy `skip_total=true` remains supported.
+- **Limits**: `per_page` max {{MAX_PER_PAGE}}, default 25
+- **Configured defaults**: `record.pagination.default_mode` = `{{PAGINATION_MODE}}` (cursor default column: `{{CURSOR_COLUMN}}`, composite cursors: {{COMPOSITE}}, `record.pagination.skip_total_default` = {{SKIP_TOTAL}})
+
+### Bulk Operations (Available for All Tables)
+
+#### Mixed Operations
+`POST /{{API_PREFIX}}/{table}/bulk` - Create, update, delete in one request. Operations are auto-detected based on payload structure.
+
+**Request Payload:**
+Accepts a JSON array of objects directly or wrapped in `{"items": [...]}`.
+
+- **Create**: Object without primary key (e.g., `id`).
+- **Update**: Object with primary key and other fields.
+- **Delete**: Object with only primary key.
+
+**Option 1: Direct Array**
+```json
+[
+  {"name": "New Customer", "email": "new@example.com"},           // Create (No ID)
+  {"id": "123", "name": "Updated Name", "status": "active"},      // Update (ID + fields)
+  {"id": "789"}                                                   // Delete (Only ID)
+]
+```
+
+**Option 2: Wrapped in Items**
+```json
+{
+  "items": [
+    {"name": "New Customer"},
+    {"id": "123", "status": "active"}
+  ]
+}
+```
+
+**Response:**
+Returns consolidated list of created and updated records in `data`. Deleted records are not returned.
+`meta.affected` contains the total count of processed records.
+
+#### Bulk Create
+`POST /{{API_PREFIX}}/{table}/bulk/create` - Create multiple records
+Primary keys (e.g., `id`) must NOT be provided.
+
+```json
+[
+  {"name": "Product A", "price": 99.99, "category": "electronics"},
+  {"name": "Product B", "price": 149.99, "category": "electronics"}
+]
+```
+
+#### Bulk Update
+`POST /{{API_PREFIX}}/{table}/bulk/update` - Update multiple records
+Primary key is **REQUIRED** for each item. At least one field to update must be provided.
+
+```json
+[
+  {"id": "123", "price": 89.99},
+  {"id": "456", "status": "discontinued"}
+]
+```
+
+#### Bulk Delete
+`POST /{{API_PREFIX}}/{table}/bulk/delete` - Delete multiple records
+Accepts an array of IDs or an array of objects with the primary key.
+
+**Option 1: Array of IDs**
+```json
+["record-id-1", "record-id-2", "record-id-3"]
+```
+
+**Option 2: Array of Objects**
+```json
+[
+  {"id": "record-id-1"},
+  {"id": "record-id-2"}
+]
+```
+
+### Performance Optimization
+- **Lazy Loading**: `lazy=true` for complex queries
+- **Smart Caching**: Automatic request caching
+- **Cursor Pagination**: Efficient for large datasets
+- **Query Optimization**: Operations prioritized by speed
+
+## 🎯 Quick Tips
+
+- Use `select` to limit returned columns for better performance
+- Add `lazy=true` for complex queries with multiple filters
+- Embed relationships instead of making separate API calls
+- Use cursor pagination (`cursor`) for large datasets

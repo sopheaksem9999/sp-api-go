@@ -37,6 +37,22 @@ const (
 type Column struct {
 	Name string
 	Type ColumnType
+	Info ColumnInfo
+}
+
+// ColumnInfo is optional documentation metadata (the OpenAPI document, the
+// typegen clients). Nothing in the query engine depends on it.
+type ColumnInfo struct {
+	// DBType is the database spelling (`bigint`, `decimal`, `datetime`, ...). Empty
+	// derives one from the family.
+	DBType string
+	// NotNull marks a column that cannot be null. Required columns are not null
+	// too. Columns are nullable unless declared otherwise (PHP default).
+	NotNull     bool
+	Enum        []string
+	MaxLength   int
+	Description string
+	Example     any
 }
 
 // TableSchema is the explicit description of one table. Build it with the
@@ -98,6 +114,48 @@ func (t *TableSchema) Column(name string, typ ColumnType) *TableSchema {
 	}
 	t.columns = append(t.columns, Column{Name: name, Type: typ})
 	return t
+}
+
+// Detail attaches documentation metadata to a declared column; an undeclared
+// name is ignored.
+func (t *TableSchema) Detail(column string, info ColumnInfo) *TableSchema {
+	for i := range t.columns {
+		if t.columns[i].Name == column {
+			t.columns[i].Info = info
+			return t
+		}
+	}
+	return t
+}
+
+// ColumnInfoOf returns the documentation metadata of a column, with the database
+// type derived from the family when none was given.
+func (t *TableSchema) ColumnInfoOf(name string) ColumnInfo {
+	c, ok := t.ColumnDef(name)
+	if !ok {
+		return ColumnInfo{}
+	}
+	info := c.Info
+	if info.DBType == "" {
+		switch {
+		case name == t.primaryKey && t.idType == IDInt:
+			info.DBType = "bigint"
+		case name == t.primaryKey && t.idType == IDUUID:
+			info.DBType = "uuid"
+		default:
+			info.DBType = map[ColumnType]string{
+				TypeText: "string", TypeNumber: "numeric", TypeTemporal: "datetime", TypeBoolean: "boolean",
+				TypeJSON: "json", TypeUUID: "uuid", TypeArray: "array", TypeRange: "range",
+			}[c.Type]
+			if info.DBType == "" {
+				info.DBType = "string"
+			}
+		}
+	}
+	if name == t.primaryKey || t.IsRequired(name) {
+		info.NotNull = true
+	}
+	return info
 }
 
 // Relation declares a relation, replacing an earlier one of the same name.

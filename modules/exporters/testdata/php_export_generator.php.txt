@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+namespace Sopheak\Core\Tests\Feature;
+use Illuminate\Support\Facades\Config;
+use Sopheak\Core\Services\ApiClient\BrunoEmitter;
+use Sopheak\Core\Services\ApiClient\PostmanEmitter;
+use Sopheak\Core\Services\ApiClientExportService;
+use Sopheak\Core\Tests\TestCase;
+class ExportGenTest extends TestCase
+{
+    public function test_gen(): void
+    {
+        Config::set('app.name', 'Golden');
+        Config::set('app.url', 'http://localhost');
+        Config::set('record.api_prefix', 'api/v1');
+        Config::set('record.api_docs.login_api', '/api/v1/rpc/ping');
+        $spec = json_decode(file_get_contents('/Users/sopheak/Documents/Sopheak-dev/QBO Finance/sp_package_workspace/projects/sp-laravel-api/../sp-api-go/modules/openapi/testdata/php_openapi.json'), true);
+        $svc = new ApiClientExportService();
+        $out = '<out>';
+        foreach ([[null,'default'],[['products'],'regen']] as [$regen,$label]) {
+            $b = new BrunoEmitter();
+            $r = $svc->build($spec, null, $regen, $b);
+            $files = $b->render($r, null, false);
+            file_put_contents("$out/bruno_$label.json", json_encode($files, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+            $p = new PostmanEmitter();
+            $r2 = $svc->build($spec, null, $regen, $p);
+            file_put_contents("$out/postman_$label.json", json_encode($p->render($r2, null, false), JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+            file_put_contents("$out/result_$label.json", json_encode(['added'=>$r->added,'suggestions'=>$r->suggestions]));
+        }
+        // merge case: existing bruno with products files
+        $b = new BrunoEmitter();
+        $existing = ['products/List Products.bru' => "meta {\n  name: List Products\n}\n", 'environments/Local.bru' => "vars {\n  baseUrl: x\n}\n"];
+        $r = $svc->build($spec, $existing, ['notes'], $b);
+        file_put_contents("$out/bruno_merge.json", json_encode(['files'=>$b->render($r, $existing, false),'added'=>$r->added,'skipped'=>$r->skipped,'regenerated'=>$r->regenerated], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+        $this->assertTrue(true);
+    }
+}

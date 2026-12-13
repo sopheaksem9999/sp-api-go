@@ -95,6 +95,12 @@ type Function struct {
 	// (`field-timeline/{entityType}/{entityId}/{field}`): the call must carry
 	// exactly that many, bound by name into Context.Params.
 	Segments []string
+	// Title is the display name (PHP `name`); it falls back to Description, then
+	// to a humanized function name.
+	Title string
+	// QuerySchema, PayloadSchema and ResponseSchema are OpenAPI schema objects
+	// (PHP querySchema / payloadSchema / responseSchema) for the document.
+	QuerySchema, PayloadSchema, ResponseSchema map[string]any
 
 	param string // the parameter name when Name is `{param}`
 }
@@ -140,6 +146,22 @@ func Permissions(names ...string) Option {
 
 // Segments declares the extra path parameters that follow the function name.
 func Segments(names ...string) Option { return func(f *Function) { f.Segments = names } }
+
+// Title sets the display name shown in the API document.
+func Title(name string) Option { return func(f *Function) { f.Title = name } }
+
+// QuerySchema documents the query parameters of a GET function.
+func QuerySchema(schema map[string]any) Option { return func(f *Function) { f.QuerySchema = schema } }
+
+// PayloadSchema documents the JSON body of a POST, PUT or PATCH function.
+func PayloadSchema(schema map[string]any) Option {
+	return func(f *Function) { f.PayloadSchema = schema }
+}
+
+// ResponseSchema documents the `200` response of a function.
+func ResponseSchema(schema map[string]any) Option {
+	return func(f *Function) { f.ResponseSchema = schema }
+}
 
 // Describe documents the function.
 func Describe(text string) Option { return func(f *Function) { f.Description = text } }
@@ -264,4 +286,42 @@ func (d *Dispatcher) Can(ctx context.Context, actor string, f *Function) bool {
 		return true
 	}
 	return actor != "" && d.Authorize != nil && d.Authorize(ctx, actor, f.Permissions)
+}
+
+// Functions lists the functions of one scope for documentation, ordered by
+// name. table is ignored for Global.
+func (d *Dispatcher) Functions(scope Scope, table string) []*Function {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	var m map[string][]*Function
+	switch scope {
+	case Global:
+		m = d.global
+	case Table:
+		m = d.table[table]
+	default:
+		m = d.record[table]
+	}
+	var out []*Function
+	for _, fs := range m {
+		out = append(out, fs...)
+	}
+	slices.SortFunc(out, func(a, b *Function) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// TablesWithFunctions lists the tables that have functions of a scope, ordered.
+func (d *Dispatcher) TablesWithFunctions(scope Scope) []string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	m := d.table
+	if scope == Record {
+		m = d.record
+	}
+	out := make([]string, 0, len(m))
+	for t := range m {
+		out = append(out, t)
+	}
+	slices.Sort(out)
+	return out
 }
