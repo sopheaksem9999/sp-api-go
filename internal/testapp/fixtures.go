@@ -1,6 +1,7 @@
 package testapp
 
 import (
+	"context"
 	"testing"
 
 	"go.laravel.com/db"
@@ -103,6 +104,61 @@ func CreatePermissionTables(t testing.TB, client *laraveltest.Client) {
 		`create table sp_model_permissions (id ` + id + `, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
 	} {
 		if _, err := db.From(ctx).Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func idAndTypes(ctx context.Context, uuidKeys bool) (id, ts, js, str string) {
+	pg := db.From(ctx).Dialect() == db.Postgres
+	switch {
+	case uuidKeys && pg:
+		id = "uuid primary key"
+	case uuidKeys:
+		id = "varchar(36) primary key"
+	case pg:
+		id = "bigserial primary key"
+	default:
+		id = "integer primary key autoincrement"
+	}
+	ts, js, str = "timestamp", "text", "varchar(255)"
+	if pg {
+		js = "json"
+	}
+	return id, ts, js, str
+}
+
+// CreateAuditTable creates sp_audit_logs (PHP migration layout, with the tenant
+// column).
+func CreateAuditTable(t testing.TB, client *laraveltest.Client, uuidKeys bool) {
+	t.Helper()
+	ctx := client.Context()
+	id, ts, js, str := idAndTypes(ctx, uuidKeys)
+	ddl := `create table sp_audit_logs (id ` + id + `, tenant_id ` + str + `, entity_name ` + str + `, entity_type ` + str + `,
+		entity_id ` + str + `, user_id ` + str + `, event ` + str + `, title ` + str + `, subject ` + str + `, recap text,
+		old_data ` + js + `, new_data ` + js + `, metadata ` + js + `, ip_address ` + str + `, user_agent ` + str + `, request_id ` + str + `,
+		created_at ` + ts + `, updated_at ` + ts + `)`
+	if _, err := db.From(ctx).Exec(ctx, ddl); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// CreateWebhookTables creates the three sp_webhook_* tables (PHP migration layout).
+func CreateWebhookTables(t testing.TB, client *laraveltest.Client, uuidKeys bool) {
+	t.Helper()
+	ctx := client.Context()
+	id, ts, js, str := idAndTypes(ctx, uuidKeys)
+	boolean := "boolean"
+	for _, ddl := range []string{
+		`create table sp_webhook_endpoints (id ` + id + `, tenant_id ` + str + `, name ` + str + ` not null, url ` + str + ` not null,
+			secret ` + str + ` not null, is_active ` + boolean + ` not null default true, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_webhook_subscriptions (id ` + id + `, tenant_id ` + str + `, endpoint_id ` + str + ` not null,
+			table_name ` + str + ` not null, event ` + str + ` not null, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_webhook_deliveries (id ` + id + `, tenant_id ` + str + `, endpoint_id ` + str + ` not null, event ` + str + ` not null,
+			payload ` + js + ` not null, response_status integer, response_body text, status ` + str + ` not null,
+			created_at ` + ts + `, updated_at ` + ts + `)`,
+	} {
+		if _, err := db.From(ctx).Exec(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -63,6 +63,9 @@ type TableSchema struct {
 	override    bool
 	disabled    []string
 	defaults    map[string]any
+	cache       bool
+	cacheTTL    int
+	noBroadcast bool
 
 	pms         []string
 	permissions map[string][]string
@@ -224,6 +227,26 @@ func (t *TableSchema) Default(column string, value any) *TableSchema {
 
 // Defaults returns the create-time column defaults.
 func (t *TableSchema) Defaults() map[string]any { return t.defaults }
+
+// Cache opts the table into the query cache (PHP `disableCache` defaults to
+// true, so caching is per table). ttlSeconds overrides the global TTL when > 0.
+func (t *TableSchema) Cache(on bool, ttlSeconds ...int) *TableSchema {
+	t.cache = on
+	if len(ttlSeconds) > 0 {
+		t.cacheTTL = ttlSeconds[0]
+	}
+	return t
+}
+
+// IsCached reports whether the table is cached, and its TTL override in seconds.
+func (t *TableSchema) IsCached() (bool, int) { return t.cache, t.cacheTTL }
+
+// DisableBroadcast keeps the table's writes out of the realtime channel (PHP
+// `disableBroadcast`).
+func (t *TableSchema) DisableBroadcast(off bool) *TableSchema { t.noBroadcast = off; return t }
+
+// BroadcastDisabled reports whether the table opted out of realtime broadcasts.
+func (t *TableSchema) BroadcastDisabled() bool { return t.noBroadcast }
 
 // Disable turns write actions off for everyone (PHP canCreate / canUpdate /
 // canDelete = false): action is `create`, `update`, `delete` (also force

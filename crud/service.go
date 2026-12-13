@@ -44,6 +44,12 @@ func (s *Service) WithTriggers(r *triggers.Registry) *Service {
 	return s
 }
 
+// TenantScoped reports whether reads of t are scoped to the request's tenant
+// (tenancy is on and the table has a tenant column).
+func (s *Service) TenantScoped(t *schema.TableSchema) bool {
+	return s.tenantEnabled && t.Tenant() != ""
+}
+
 // Tables is the registry the service serves.
 func (s *Service) Tables() *schema.TableRegistry { return s.tables }
 

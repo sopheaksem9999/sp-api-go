@@ -93,12 +93,20 @@ func run(args, environ []string) error {
 	if err != nil {
 		return err
 	}
-	for k, v := range map[string]string{"APP_ENV": "local", "DATABASE_URL": "sqlite::memory:", "SP_API_PREFIX": "api"} {
+	// the audit, webhook and realtime modules are on, so test/audit, test/webhooks
+	// and test/realtime have tables to talk to
+	for k, v := range map[string]string{
+		"APP_ENV": "local", "DATABASE_URL": "sqlite::memory:", "SP_API_PREFIX": "api",
+		"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "true", "SP_LARAVEL_API_WEBHOOKS_ENABLED": "true", "SP_BROADCAST_EVENTS": "true",
+	} {
 		if _, set := vars[k]; !set || k == "DATABASE_URL" {
 			vars[k] = v
 		}
 	}
 
+	// no queue worker runs here: jobs (audit rows, webhook deliveries, broadcasts)
+	// run inline, and broadcasts go to the log driver
+	vars["QUEUE_CONNECTION"], vars["BROADCAST_CONNECTION"] = "sync", "log"
 	app, pkg, err := build(config.NewEnv(vars))
 	if err != nil {
 		return err
@@ -149,7 +157,7 @@ func setup(ctx context.Context, pkg *spapi.Package) error {
 	if _, err := db.From(ctx).Exec(ctx, `create table customers (id integer primary key autoincrement, name text not null, total double precision)`); err != nil {
 		return err
 	}
-	for _, ddl := range permissionDDL {
+	for _, ddl := range append(append([]string{}, permissionDDL...), moduleDDL...) {
 		if _, err := db.From(ctx).Exec(ctx, ddl); err != nil {
 			return err
 		}
@@ -177,4 +185,12 @@ var permissionDDL = []string{
 	`create table sp_role_permissions (id integer primary key autoincrement, role_id bigint not null, permission_id bigint not null, created_at timestamp, updated_at timestamp)`,
 	`create table sp_model_has_roles (id integer primary key autoincrement, model_type varchar(191) not null, model_id varchar(191) not null, role_id bigint not null, created_at timestamp, updated_at timestamp)`,
 	`create table sp_model_permissions (id integer primary key autoincrement, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at timestamp, updated_at timestamp)`,
+}
+
+// moduleDDL is the audit and webhook tables (PHP migration layout).
+var moduleDDL = []string{
+	`create table sp_audit_logs (id integer primary key autoincrement, entity_name varchar(255), entity_type varchar(255), entity_id varchar(255), user_id varchar(255), event varchar(255), title varchar(255), subject varchar(255), recap text, old_data text, new_data text, metadata text, ip_address varchar(255), user_agent varchar(255), request_id varchar(255), created_at timestamp, updated_at timestamp)`,
+	`create table sp_webhook_endpoints (id integer primary key autoincrement, name varchar(255) not null, url varchar(255) not null, secret varchar(255) not null, is_active boolean not null default true, created_at timestamp, updated_at timestamp)`,
+	`create table sp_webhook_subscriptions (id integer primary key autoincrement, endpoint_id varchar(255) not null, table_name varchar(255) not null, event varchar(255) not null, created_at timestamp, updated_at timestamp)`,
+	`create table sp_webhook_deliveries (id integer primary key autoincrement, endpoint_id varchar(255) not null, event varchar(255) not null, payload text not null, response_status integer, response_body text, status varchar(255) not null, created_at timestamp, updated_at timestamp)`,
 }

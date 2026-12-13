@@ -14,8 +14,12 @@ import (
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/handlers"
+	"github.com/sopheak/sp-api-go/modules/audit"
 	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/realtime"
 	"github.com/sopheak/sp-api-go/modules/rpc"
+	"github.com/sopheak/sp-api-go/modules/webhooks"
+	"github.com/sopheak/sp-api-go/querycache"
 	"github.com/sopheak/sp-api-go/schema"
 	"github.com/sopheak/sp-api-go/triggers"
 )
@@ -109,6 +113,8 @@ type Package struct {
 	records   *crud.Service
 	gate      *access.Gate
 	perms     *access.PermissionService
+	cache     *querycache.Service
+	sinks     []sink
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -187,11 +193,54 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			return held
 		}
 	}
-	app.Listeners(laravel.Listen(func(_ context.Context, e events.RecordMutated) error {
+	p.sinks = nil
+	p.cache = nil
+	if cfg.CacheEnabled {
+		p.cache = querycache.New(querycache.Options{Enabled: true, TTL: time.Duration(cfg.CacheTTL) * time.Second})
+		p.sinks = append(p.sinks, p.cacheSink(p.cache))
+	}
+	if cfg.AuditEnabled {
+		opts := audit.Options{
+			ExcludedAttributes: cfg.AuditExcludedAttrs, ExcludedEvents: cfg.AuditExcludedEvents,
+			DiffOnly: cfg.AuditDiffOnly, UUIDKeys: cfg.IDType == "uuid",
+		}
+		if cfg.EnableTenantID {
+			opts.TenantColumn = cfg.TenantColumn
+		}
+		tenantColumn := ""
+		if cfg.EnableTenantID {
+			tenantColumn = cfg.TenantColumn
+		}
+		if err := p.registry.rpc.RegisterTable(audit.Table, "stats", audit.StatsHandler(tenantColumn),
+			rpc.Methods("GET"), rpc.Permissions("view"+cfg.PermissionSeparator+"audit_log")); err != nil {
+			return err
+		}
+		app.Jobs(audit.WriteJob{})
+		p.sinks = append(p.sinks, sink{name: "audit", run: audit.NewSink(opts, p.registry.tables).Handle})
+	}
+	if cfg.WebhooksEnabled {
+		opts := webhooks.Options{
+			Queue: cfg.WebhooksQueue, MaxPayload: cfg.WebhooksMaxPayload, AllowPrivate: cfg.WebhooksAllowPrivate,
+			TenantRate: cfg.WebhooksTenantRate, UUIDKeys: cfg.IDType == "uuid",
+		}
+		if cfg.EnableTenantID {
+			opts.TenantColumn = cfg.TenantColumn
+		}
+		app.Jobs(webhooks.DeliverJob{})
+		p.sinks = append(p.sinks, sink{name: "webhooks", run: webhooks.NewSink(opts, p.registry.tables).Handle})
+	}
+	if cfg.BroadcastEvents {
+		p.sinks = append(p.sinks, sink{name: "realtime", run: realtime.NewSink(realtime.Options{Tables: cfg.BroadcastTables, Now: cfg.BroadcastNow}, p.registry.tables).Handle})
+		app.Channels(realtime.ChannelAuth{
+			Principals: p.registry.principals, Authorizer: authorizer, SuperAdmin: p.registry.superAdmin,
+			Separator: cfg.PermissionSeparator, Tenancy: cfg.EnableTenantID, TenantHeader: cfg.TenantHeader,
+		}.Channels)
+	}
+	app.Listeners(laravel.Listen(func(ctx context.Context, e events.RecordMutated) error {
 		if access.IsPermissionTable(e.Table) {
 			p.perms.Flush()
 		}
-		return nil
+		return p.onMutated(ctx, e)
 	}))
 
 	prefix := "/" + cfg.Prefix
@@ -207,6 +256,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
 			RPC:    &rpc.Server{Dispatcher: dispatcher, Records: records},
 			Access: gate, OwnerColumns: cfg.OwnerColumns,
+			Cache: p.cache, Debug: cfg.Debug,
 		}.Routes(api)
 	})
 	return nil
@@ -223,6 +273,20 @@ func (p *Package) registerBuiltinTables(cfg Config) error {
 			tenant = cfg.TenantColumn
 		}
 		tables = append(tables, access.PermissionTables(tenant)...)
+	}
+	if cfg.AuditEnabled {
+		tenant := ""
+		if cfg.EnableTenantID {
+			tenant = cfg.TenantColumn
+		}
+		tables = append(tables, audit.AuditTable(cfg.IDType, tenant))
+	}
+	if cfg.WebhooksEnabled {
+		tenant := ""
+		if cfg.EnableTenantID {
+			tenant = cfg.TenantColumn
+		}
+		tables = append(tables, webhooks.Tables(cfg.IDType, tenant)...)
 	}
 	for _, t := range tables {
 		if _, taken := p.registry.tables.Get(t.Name()); taken {

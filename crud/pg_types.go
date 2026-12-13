@@ -40,24 +40,8 @@ func (s *Service) ColumnTypes(ctx context.Context, table string) (map[string]str
 	if ok {
 		return cached, nil
 	}
-	rows, err := db.From(ctx).QueryContext(ctx,
-		"select column_name, udt_name from information_schema.columns where table_schema = current_schema() and table_name = $1", table)
+	out, err := ReadColumnTypes(ctx, table)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var column, udt string
-		if err := rows.Scan(&column, &udt); err != nil {
-			return nil, err
-		}
-		if name, ok := pgTypeNames[udt]; ok {
-			udt = name
-		}
-		out[column] = udt
-	}
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if len(out) > 0 {
@@ -69,6 +53,33 @@ func (s *Service) ColumnTypes(ctx context.Context, table string) (map[string]str
 		s.types.mu.Unlock()
 	}
 	return out, nil
+}
+
+// ReadColumnTypes reads the PostgreSQL type of each column of table from
+// information_schema, uncached (the record service caches it per table; jobs
+// that write a built-in table call this directly). Other databases: empty.
+func ReadColumnTypes(ctx context.Context, table string) (map[string]string, error) {
+	out := map[string]string{}
+	if db.From(ctx).Dialect() != db.Postgres {
+		return out, nil
+	}
+	rows, err := db.From(ctx).QueryContext(ctx,
+		"select column_name, udt_name from information_schema.columns where table_schema = current_schema() and table_name = $1", table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var column, udt string
+		if err := rows.Scan(&column, &udt); err != nil {
+			return nil, err
+		}
+		if name, ok := pgTypeNames[udt]; ok {
+			udt = name
+		}
+		out[column] = udt
+	}
+	return out, rows.Err()
 }
 
 // pgTypes is ColumnTypes as the query engine's lookup: a failed lookup (which

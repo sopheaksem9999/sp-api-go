@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/sopheak/sp-api-go/envelope"
 	"github.com/sopheak/sp-api-go/modules/bulk"
 	"github.com/sopheak/sp-api-go/modules/rpc"
+	"github.com/sopheak/sp-api-go/querycache"
 	"github.com/sopheak/sp-api-go/schema"
 )
 
@@ -35,6 +37,11 @@ type CRUD struct {
 	Access *access.Gate
 	// OwnerColumns are the owner column candidates after a table's own.
 	OwnerColumns []string
+
+	// Cache serves and stores the list and show reads of the tables that opted
+	// in (nil: no caching). Debug turns on the X-Debug diagnostics.
+	Cache *querycache.Service
+	Debug bool
 }
 
 // Routes mounts the table endpoints. Reserved prefixes (mcp, docs, the RPC
@@ -296,12 +303,22 @@ func (h CRUD) list(r *web.Request) *web.Response {
 	if res != nil {
 		return res
 	}
-	page, err := h.Service.List(r.Context(), t, caller, r.URL.Query())
-	if err != nil {
-		return fail(r, err)
+	ctx, stats, key, cacheable := h.cacheStart(r, t, caller, "list", "")
+	var rows any
+	var meta map[string]any
+	var headers map[string]string
+	if hit, ok := h.cacheLoad(ctx, key, cacheable); ok {
+		rows, meta, headers = hit.Data, hit.Meta, hit.Headers
+	} else {
+		page, err := h.Service.List(ctx, t, caller, r.URL.Query())
+		if err != nil {
+			return fail(r, err)
+		}
+		rows, meta, headers = page.Rows, page.Meta, page.Headers
+		h.cacheStore(ctx, t, key, cacheable, &querycache.Entry{Data: page.Rows, Meta: page.Meta, Headers: page.Headers})
 	}
-	out := envelope.OK(r, http.StatusOK, page.Rows, page.Meta)
-	for k, v := range page.Headers {
+	out := envelope.OK(r, http.StatusOK, rows, debugMeta(meta, stats))
+	for k, v := range headers {
 		out = out.WithHeader(k, v)
 	}
 	return out
@@ -312,17 +329,92 @@ func (h CRUD) show(r *web.Request) *web.Response {
 	if res != nil {
 		return res
 	}
-	row, err := h.Service.Show(r.Context(), t, caller, r.PathValue("id"), r.URL.Query())
-	if err != nil {
-		return fail(r, err)
+	ctx, stats, key, cacheable := h.cacheStart(r, t, caller, "show", r.PathValue("id"))
+	var row map[string]any
+	if hit, ok := h.cacheLoad(ctx, key, cacheable); ok {
+		row, _ = hit.Data.(map[string]any)
 	}
-	out := envelope.OK(r, http.StatusOK, row, nil)
+	if row == nil {
+		var err error
+		row, err = h.Service.Show(ctx, t, caller, r.PathValue("id"), r.URL.Query())
+		if err != nil {
+			return fail(r, err)
+		}
+		h.cacheStore(ctx, t, key, cacheable, &querycache.Entry{Data: row})
+	}
+	out := envelope.OK(r, http.StatusOK, row, debugMeta(nil, stats))
 	if col := t.Version(); col != "" {
 		if v, ok := row[col]; ok && v != nil {
 			out = out.WithHeader("ETag", fmt.Sprintf(`"%v"`, v))
 		}
 	}
 	return out
+}
+
+// cacheStart prepares a cached read: the context that collects the X-Debug
+// stats and, for a table that caches, the key. Authorization has already run.
+func (h CRUD) cacheStart(r *web.Request, t *schema.TableSchema, c crud.Caller, kind, id string) (context.Context, *querycache.Stats, string, bool) {
+	ctx := r.Context()
+	var stats *querycache.Stats
+	if h.Debug && isTruthy(r.Header.Get("X-Debug")) {
+		ctx, stats = querycache.WithStats(ctx)
+	}
+	if h.Cache == nil {
+		return ctx, stats, "", false
+	}
+	req := querycache.Request{
+		Kind: kind, Table: t, ID: id, Query: r.URL.Query(), Authed: c.ActorID != "",
+		TenantScoped: h.Service.TenantScoped(t), TenantID: c.TenantID,
+	}
+	if c.Own != nil && c.Own.Table == t.Name() {
+		req.OwnerToken = c.Own.Column + "=" + c.Own.Owner
+	}
+	if !h.Cache.Cacheable(req) {
+		return ctx, stats, "", false
+	}
+	key, err := h.Cache.Key(ctx, req)
+	if err != nil {
+		slog.ErrorContext(ctx, "sp-api: query cache key failed", "error", err)
+		return ctx, stats, "", false
+	}
+	return ctx, stats, key, true
+}
+
+func (h CRUD) cacheLoad(ctx context.Context, key string, cacheable bool) (*querycache.Entry, bool) {
+	if !cacheable {
+		return nil, false
+	}
+	return h.Cache.Load(ctx, key)
+}
+
+func (h CRUD) cacheStore(ctx context.Context, t *schema.TableSchema, key string, cacheable bool, e *querycache.Entry) {
+	if !cacheable {
+		return
+	}
+	if err := h.Cache.Store(ctx, key, e, h.Cache.TTLFor(t)); err != nil {
+		slog.ErrorContext(ctx, "sp-api: query cache store failed", "error", err)
+	}
+}
+
+// debugMeta adds the X-Debug diagnostics (`meta.debug.cache_stats`) to meta.
+func debugMeta(meta map[string]any, stats *querycache.Stats) map[string]any {
+	if stats == nil {
+		return meta
+	}
+	out := make(map[string]any, len(meta)+1)
+	for k, v := range meta {
+		out[k] = v
+	}
+	out["debug"] = map[string]any{"cache_stats": stats.Map()}
+	return out
+}
+
+func isTruthy(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 func (h CRUD) create(r *web.Request) *web.Response {
