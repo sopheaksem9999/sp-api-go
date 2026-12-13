@@ -97,7 +97,7 @@ func CreatePermissionTables(t testing.TB, client *laraveltest.Client) {
 	}
 	for _, statement := range []string{
 		`create table sp_permissions (id ` + id + `, name varchar(191) not null unique, "group" varchar(255), guard_name varchar(255) not null, description text, created_at ` + ts + `, updated_at ` + ts + `)`,
-		`create table sp_roles (id ` + id + `, name varchar(255) not null, "key" varchar(191) unique, guard_name varchar(255) not null, description text, is_system boolean default false, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_roles (id ` + id + `, name varchar(255) not null, "key" varchar(191) unique, guard_name varchar(255) not null, description text, is_system boolean default false, is_master boolean default false, is_default boolean default false, created_at ` + ts + `, updated_at ` + ts + `)`,
 		`create table sp_role_permissions (id ` + id + `, role_id bigint not null, permission_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
 		`create table sp_model_has_roles (id ` + id + `, model_type varchar(191) not null, model_id varchar(191) not null, role_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
 		`create table sp_model_permissions (id ` + id + `, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,

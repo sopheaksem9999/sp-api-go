@@ -126,6 +126,8 @@ func build(env *config.Env) (*laravel.App, *spapi.Package, error) {
 		// the principal "contract", and that principal may do everything. A guest
 		// still gets 401 on the authenticated tables.
 		r.Authorizer(access.AllowAll)
+		// serve sp_permissions / sp_roles over the CRUD routes (the permissions module)
+		r.BuiltinPermissions()
 	})
 	app, err := laravel.New(laravel.Options{
 		Env: env, Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{pkg},
@@ -147,6 +149,18 @@ func setup(ctx context.Context, pkg *spapi.Package) error {
 	if _, err := db.From(ctx).Exec(ctx, `create table customers (id integer primary key autoincrement, name text not null, total double precision)`); err != nil {
 		return err
 	}
+	for _, ddl := range permissionDDL {
+		if _, err := db.From(ctx).Exec(ctx, ddl); err != nil {
+			return err
+		}
+	}
+	perms, _ := pkg.Tables().Get("sp_permissions")
+	for _, name := range []string{"view:customer", "create:customer", "update:customer", "delete:customer"} {
+		group, _, _ := strings.Cut(name, ":")
+		if _, err := pkg.Records().Create(ctx, perms, crud.Caller{ActorID: principal}, map[string]any{"name": name, "group": group, "guard_name": "api"}); err != nil {
+			return fmt.Errorf("seed permission %q: %w", name, err)
+		}
+	}
 	t, _ := pkg.Tables().Get("customers")
 	for _, row := range seed {
 		if _, err := pkg.Records().Create(ctx, t, crud.Caller{ActorID: principal}, map[string]any{"name": row.name, "total": row.total}); err != nil {
@@ -154,4 +168,13 @@ func setup(ctx context.Context, pkg *spapi.Package) error {
 		}
 	}
 	return nil
+}
+
+// permissionDDL is the built-in permission tables (PHP migration layout).
+var permissionDDL = []string{
+	`create table sp_permissions (id integer primary key autoincrement, name varchar(191) not null unique, "group" varchar(255), guard_name varchar(255) not null, description text, created_at timestamp, updated_at timestamp)`,
+	`create table sp_roles (id integer primary key autoincrement, name varchar(255) not null, "key" varchar(191) unique, guard_name varchar(255), description text, is_system boolean default false, is_master boolean default false, is_default boolean default false, created_at timestamp, updated_at timestamp)`,
+	`create table sp_role_permissions (id integer primary key autoincrement, role_id bigint not null, permission_id bigint not null, created_at timestamp, updated_at timestamp)`,
+	`create table sp_model_has_roles (id integer primary key autoincrement, model_type varchar(191) not null, model_id varchar(191) not null, role_id bigint not null, created_at timestamp, updated_at timestamp)`,
+	`create table sp_model_permissions (id integer primary key autoincrement, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at timestamp, updated_at timestamp)`,
 }

@@ -56,6 +56,9 @@ type Caller struct {
 	// scoping). The HTTP layer sets it for a viewOwn holder; host code calling the
 	// service directly leaves it nil and is trusted.
 	Own *OwnerScope
+	// ReadGuard authorizes and scopes the related tables a `with=` include reads.
+	// Nil is trusted (host code).
+	ReadGuard ReadGuard
 }
 
 // OwnerScope is an own-records restriction: on Table, only rows whose Column
@@ -266,12 +269,21 @@ func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, val
 	if len(spec.Select) == 0 {
 		spec.Select = visibleColumns(t)
 	}
+	nodes, ierr := parseIncludes(values, t)
+	if ierr != nil {
+		return nil, ierr
+	}
+	var added []string
+	spec.Select, added = withKeys(spec.Select, nodes)
 
 	var res *ListResult
 	err := s.readTx(ctx, c, func(ctx context.Context) error {
 		var lerr error
 		res, lerr = s.list(ctx, t, c, ts, mode, spec, values)
-		return lerr
+		if lerr != nil {
+			return lerr
+		}
+		return s.attachIncludes(ctx, t, c, res.Rows, nodes, added)
 	})
 	if err != nil {
 		return nil, err
@@ -360,6 +372,11 @@ func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id 
 			cols = spec.Select
 		}
 	}
+	nodes, ierr := parseIncludes(values, t)
+	if ierr != nil {
+		return nil, ierr
+	}
+	cols, added := withKeys(cols, nodes)
 	var rows []map[string]any
 	err := s.readTx(ctx, c, func(ctx context.Context) error {
 		ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
@@ -367,7 +384,10 @@ func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id 
 			Select(qualified(t, cols)...).Limit(1)
 		var ferr error
 		rows, ferr = query.FetchRows(ctx, q)
-		return ferr
+		if ferr != nil {
+			return ferr
+		}
+		return s.attachIncludes(ctx, t, c, rows, nodes, added)
 	})
 	if err != nil {
 		return nil, err
@@ -413,6 +433,11 @@ func (s *Service) stamp(ctx context.Context, t *schema.TableSchema, c Caller, ts
 			set("created_by", actor)
 		}
 		set("updated_by", actor)
+	}
+	if act == actCreate {
+		for col, v := range t.Defaults() {
+			set(col, v)
+		}
 	}
 	if act != actUpdate && ts.applies {
 		values[ts.column] = ts.value

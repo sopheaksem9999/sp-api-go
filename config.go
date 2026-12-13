@@ -32,6 +32,8 @@ type Config struct {
 	OwnRecordsPrefix    string   // SP_OWN_RECORDS_PERMISSION_PREFIX; empty turns own-records scoping off
 	OwnerColumns        []string // SP_OWN_RECORDS_OWNER_COLUMNS
 
+	TenantColumn string // SP_API_TENANT_COLUMN: the tenant column of the built-in tables (PHP record.tenant_column)
+
 	AttachmentsEnabled bool // SP_ATTACHMENTS_ENABLED
 	MCPAttachments     bool // SP_MCP_ATTACHMENTS
 }
@@ -52,7 +54,8 @@ func ReadConfig(env *config.Env) Config {
 		SkipTotalDefault:    env.Bool("SP_PAGINATION_SKIP_TOTAL", false),
 		CursorComposite:     env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
 		CursorBoundary:      env.Bool("SP_PAGINATION_CURSOR_BOUNDARY", true),
-		PermissionsEnabled:  env.Bool("SP_PERMISSIONS_ENABLED", false),
+		TenantColumn:        env.String("SP_API_TENANT_COLUMN", "tenant_id"),
+		PermissionsEnabled:  env.Bool("SP_PERMISSIONS_ENABLED", env.Bool("SP_PERMISSION_ENABLED", false)),
 		PermissionsCacheTTL: env.Int("SP_PERMISSIONS_CACHE_TTL", 3600),
 		PermissionSeparator: env.String("SP_PERMISSION_SEPARATOR", ":"),
 		OwnRecordsPrefix:    env.String("SP_OWN_RECORDS_PERMISSION_PREFIX", "viewOwn"),

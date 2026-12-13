@@ -185,6 +185,14 @@ func TestBeforeTriggerMayChangeThePayload(t *testing.T) {
 
 func TestATriggerErrorRollsBackTheWriteWithAGenericBody(t *testing.T) {
 	for _, hook := range []string{"before", "after"} {
+		// one client (one open transaction creating the tables) at a time: a second
+		// client in the same test would block on PostgreSQL's catalog locks
+		t.Run(hook, func(t *testing.T) { rollsBackWithAGenericBody(t, hook) })
+	}
+}
+
+func rollsBackWithAGenericBody(t *testing.T, hook string) {
+	{
 		var calls []string
 		boom := func(context.Context, triggers.TriggerContext, map[string]any) error {
 			return errors.New(`pq: relation "secret_table" does not exist /srv/app/trigger.go:9`)

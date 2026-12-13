@@ -155,6 +155,9 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return p.registry.err
 	}
 
+	if err := p.registerBuiltinTables(cfg); err != nil {
+		return err
+	}
 	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID).WithTriggers(p.registry.triggers)
 
 	p.perms = access.NewPermissionService(time.Duration(cfg.PermissionsCacheTTL) * time.Second)
@@ -206,5 +209,28 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			Access: gate, OwnerColumns: cfg.OwnerColumns,
 		}.Routes(api)
 	})
+	return nil
+}
+
+// registerBuiltinTables serves the built-in tables of the enabled modules over
+// the CRUD routes, as PHP merges them into record.tables. A table the host
+// registered itself under the same name is left alone.
+func (p *Package) registerBuiltinTables(cfg Config) error {
+	var tables []*schema.TableSchema
+	if cfg.PermissionsEnabled || p.registry.builtin {
+		tenant := ""
+		if cfg.EnableTenantID {
+			tenant = cfg.TenantColumn
+		}
+		tables = append(tables, access.PermissionTables(tenant)...)
+	}
+	for _, t := range tables {
+		if _, taken := p.registry.tables.Get(t.Name()); taken {
+			continue
+		}
+		if err := p.registry.tables.RegisterTable(t); err != nil {
+			return err
+		}
+	}
 	return nil
 }

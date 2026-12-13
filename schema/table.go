@@ -61,6 +61,8 @@ type TableSchema struct {
 	required    []string
 	readOnly    []string
 	override    bool
+	disabled    []string
+	defaults    map[string]any
 
 	pms         []string
 	permissions map[string][]string
@@ -209,6 +211,31 @@ func (t *TableSchema) Public() *TableSchema { t.authRead, t.authWrite = false, f
 // `ownerColumn`). Without it the first of the configured owner columns the
 // table declares is used.
 func (t *TableSchema) OwnerColumn(column string) *TableSchema { t.owner = column; return t }
+
+// Default sets the value a create gives a column the client left out (PHP
+// RecordColumnType `default`), for a column the database has no default for.
+func (t *TableSchema) Default(column string, value any) *TableSchema {
+	if t.defaults == nil {
+		t.defaults = map[string]any{}
+	}
+	t.defaults[column] = value
+	return t
+}
+
+// Defaults returns the create-time column defaults.
+func (t *TableSchema) Defaults() map[string]any { return t.defaults }
+
+// Disable turns write actions off for everyone (PHP canCreate / canUpdate /
+// canDelete = false): action is `create`, `update`, `delete` (also force
+// delete), or `restore`. A disabled action answers 403 before any permission
+// check; upsert and bulk need create and update, so they are off with either.
+func (t *TableSchema) Disable(actions ...string) *TableSchema {
+	t.disabled = append(t.disabled, actions...)
+	return t
+}
+
+// IsDisabled reports whether the action was turned off with Disable.
+func (t *TableSchema) IsDisabled(action string) bool { return slices.Contains(t.disabled, action) }
 
 // Name is the table name.
 func (t *TableSchema) Name() string { return t.name }

@@ -180,6 +180,9 @@ func (h CRUD) resolve(r *web.Request, actions ...access.Action) (*schema.TableSc
 	}
 	rules := access.RulesFor(t)
 	for _, a := range actions {
+		if disabled(t, a) {
+			return nil, crud.Caller{}, envelope.Failure(r, forbidden())
+		}
 		decision, err := h.Access.Decide(r.Context(), rules, a)
 		if err != nil {
 			return nil, crud.Caller{}, fail(r, err)
@@ -199,7 +202,27 @@ func (h CRUD) resolve(r *web.Request, actions ...access.Action) (*schema.TableSc
 		return nil, crud.Caller{}, fail(r, err)
 	}
 	caller.Own = own
+	caller.ReadGuard = h.readGuard
 	return t, caller, nil
+}
+
+// readGuard authorizes the read of a related table an include touches: the same
+// 401 / 403 as a direct read, and the view-own restriction of that table.
+func (h CRUD) readGuard(ctx context.Context, t *schema.TableSchema) (*crud.OwnerScope, error) {
+	if h.Access == nil {
+		return nil, nil
+	}
+	decision, err := h.Access.Decide(ctx, access.RulesFor(t), access.View)
+	if err != nil {
+		return nil, err
+	}
+	switch decision {
+	case access.Unauthenticated:
+		return nil, unauthenticated()
+	case access.Forbidden:
+		return nil, forbidden()
+	}
+	return h.ownerScope(ctx, t)
 }
 
 // ownerScope is the own-records restriction of the signed-in caller on t, or
@@ -391,4 +414,13 @@ func (h CRUD) upsert(r *web.Request) *web.Response {
 		return fail(r, err)
 	}
 	return envelope.OK(r, http.StatusOK, data, nil)
+}
+
+// disabled reports whether the table switched the action off (schema.Disable).
+func disabled(t *schema.TableSchema, a access.Action) bool {
+	switch a {
+	case access.ForceDelete:
+		return t.IsDisabled(string(access.Delete))
+	}
+	return t.IsDisabled(string(a))
 }
