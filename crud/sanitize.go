@@ -3,6 +3,7 @@ package crud
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/sopheak/sp-api-go/schema"
 )
@@ -49,13 +50,77 @@ func sanitizeValue(table *schema.TableSchema, value any) any {
 	return value
 }
 
+// castTemporal is PHP's response cast (RecordApiResponseService::applyCasts):
+// a `date` column reads `Y-m-d`; a datetime, timestamp or timestamptz column
+// reads `Carbon::parse($v)->toISOString()`, i.e. `Y-m-d\TH:i:s.u\Z` in UTC. Any
+// other temporal type (time, interval) has no cast and stays as stored.
+// Anything that does not parse is left alone.
+func castTemporal(dbType string, v any) any {
+	kind := strings.ToLower(dbType)
+	date := kind == "date"
+	if !date && !strings.Contains(kind, "timestamp") && !strings.Contains(kind, "datetime") {
+		return v
+	}
+	var t time.Time
+	switch x := v.(type) {
+	case time.Time:
+		t = x
+	case string:
+		parsed, ok := parseStoredTime(x)
+		if !ok {
+			return v
+		}
+		t = parsed
+	default:
+		return v
+	}
+	if date {
+		return t.Format("2006-01-02")
+	}
+	return t.UTC().Format("2006-01-02T15:04:05.000000Z")
+}
+
+var storedLayouts = []string{
+	"2006-01-02 15:04:05.999999999-07", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02 15:04:05.999999999Z07:00",
+	"2006-01-02T15:04:05.999999999Z07:00", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02",
+}
+
+// parseStoredTime reads the text forms the drivers return; a value with no
+// offset is UTC (Laravel's default app timezone).
+func parseStoredTime(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	for _, layout := range storedLayouts {
+		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
 // Present shapes a stored row for the wire: JSON columns come back as JSON
-// values (the drivers hand them over as text), then the row is sanitized.
+// values (the drivers hand them over as text), date and time columns get PHP's
+// response cast, then the row is sanitized.
 func Present(table *schema.TableSchema, row map[string]any) map[string]any {
+	return present(table, row, true)
+}
+
+// PresentNested is Present for the row of an include: PHP casts only the main
+// record, so a related row keeps its dates and timestamps as stored.
+func PresentNested(table *schema.TableSchema, row map[string]any) map[string]any {
+	return present(table, row, false)
+}
+
+func present(table *schema.TableSchema, row map[string]any, castTimes bool) map[string]any {
 	if row == nil {
 		return nil
 	}
 	for _, col := range table.Columns() {
+		if col.Type == schema.TypeTemporal {
+			if v, ok := row[col.Name]; ok && v != nil && castTimes {
+				row[col.Name] = castTemporal(table.ColumnInfoOf(col.Name).DBType, v)
+			}
+			continue
+		}
 		if col.Type != schema.TypeJSON {
 			continue
 		}

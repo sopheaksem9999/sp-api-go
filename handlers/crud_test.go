@@ -142,7 +142,7 @@ func TestProtectedColumnsAreStrippedUnlessOverride(t *testing.T) {
 func TestTimestampsFollowTheFrameworkClock(t *testing.T) {
 	client := app(t).TravelTo(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	rec := create(t, client, "accounts", map[string]any{"name": "Clock"})
-	if got := fmt.Sprint(rec["created_at"]); !strings.HasPrefix(got, "2030-01-02 03:04:05") {
+	if got := fmt.Sprint(rec["created_at"]); !strings.HasPrefix(got, "2030-01-02T03:04:05") {
 		t.Fatalf("created_at = %q, want the travelled clock", got)
 	}
 }

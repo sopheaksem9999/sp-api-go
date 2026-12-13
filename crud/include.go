@@ -344,7 +344,7 @@ func (s *Service) loadNode(ctx context.Context, c Caller, rows []map[string]any,
 			}
 			out[k] = v
 		}
-		return Present(n.table, out)
+		return PresentNested(n.table, out)
 	}
 
 	for _, row := range rows {
