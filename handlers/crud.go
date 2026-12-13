@@ -13,6 +13,8 @@ import (
 
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/rpc"
 	"github.com/sopheak/sp-api-go/schema"
 )
 
@@ -20,6 +22,11 @@ import (
 type CRUD struct {
 	Service   *crud.Service
 	RPCPrefix string
+
+	Bulk          *bulk.Service // nil: no bulk routes
+	BulkEnabled   bool          // SP_BULK_OPERATIONS
+	BulkBodyBytes int64         // body limit of the bulk and upsert routes
+	RPC           *rpc.Server   // nil: no RPC routes
 }
 
 // Routes mounts the table endpoints. Reserved prefixes (mcp, docs, the RPC
@@ -36,7 +43,10 @@ type CRUD struct {
 func (h CRUD) Routes(route *routing.Router) {
 	route.Get("/{table}", h.list)
 	route.Post("/{table}", h.create)
-	route.Post("/{table}/{action}", h.tableAction)
+	// The framework parses the body before the handler runs, so the larger body
+	// of a batch has to be a route limit. `upsert` and the mixed `bulk` share this
+	// route, so both get it.
+	route.Post("/{table}/{action}", h.tableAction).Limits(web.Limits{Body: h.BulkBodyBytes})
 	route.Get("/{table}/{id}", h.show)
 	route.Put("/{table}/{id}", h.update)
 	route.Patch("/{table}/{id}", h.update)
@@ -46,6 +56,14 @@ func (h CRUD) Routes(route *routing.Router) {
 	route.Get("/{table}/{id}/{action}", h.recordOther)
 	route.Put("/{table}/{id}/{action}", h.recordOther)
 	route.Patch("/{table}/{id}/{action}", h.recordOther)
+	if h.bulkEnabled() {
+		// Three segments with a literal middle: more specific than
+		// `/{table}/{id}/{action}` and disjoint from `/rpc/{function}`. The mixed
+		// `/{table}/bulk` has two segments and would overlap `/rpc/{function}`, so it
+		// goes through tableAction.
+		route.Post("/{table}/bulk/{op}", h.bulkTyped).Limits(web.Limits{Body: h.BulkBodyBytes})
+	}
+	h.rpcRoutes(route)
 }
 
 // recordOther answers a method no `/{table}/{id}/{action}` route serves: 405 with
@@ -53,6 +71,9 @@ func (h CRUD) Routes(route *routing.Router) {
 func (h CRUD) recordOther(r *web.Request) *web.Response {
 	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
 		return res
+	}
+	if r.PathValue("id") == "bulk" && h.bulkEnabled() {
+		return methodNotAllowed(r, "POST")
 	}
 	switch r.PathValue("action") {
 	case "restore":
@@ -63,10 +84,13 @@ func (h CRUD) recordOther(r *web.Request) *web.Response {
 	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
 }
 
-// tableAction is POST /{table}/{action}: only `upsert` today.
+// tableAction is POST /{table}/{action}: `upsert` and the mixed `bulk`.
 func (h CRUD) tableAction(r *web.Request) *web.Response {
-	if r.PathValue("action") == "upsert" {
+	switch r.PathValue("action") {
+	case "upsert":
 		return h.upsert(r)
+	case "bulk":
+		return h.bulkMixed(r)
 	}
 	if res := h.reservedGuard(r, r.PathValue("table")); res != nil {
 		return res
@@ -116,7 +140,7 @@ func (h CRUD) reservedGuard(r *web.Request, table string) *web.Response {
 	case "docs":
 		return methodNotAllowed(r, "GET")
 	case h.RPCPrefix:
-		return notImplemented(r)
+		return notFoundResponse(r)
 	}
 	return nil
 }

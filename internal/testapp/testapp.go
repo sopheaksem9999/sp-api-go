@@ -54,7 +54,23 @@ func NewPostgres(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	return build(t, url, nil, with)
 }
 
+// AutoConfigured is Auto with a host configure function run after the tables
+// (RPC functions, hooks).
+func AutoConfigured(t testing.TB, tables []*schema.TableSchema, configure func(*spapi.Registry), with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	url := "sqlite::memory:"
+	if v := os.Getenv(PGURLEnv); v != "" {
+		url = v
+	}
+	return buildWith(t, url, tables, configure, with)
+}
+
 func build(t testing.TB, databaseURL string, tables []*schema.TableSchema, with []laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	return buildWith(t, databaseURL, tables, nil, with)
+}
+
+func buildWith(t testing.TB, databaseURL string, tables []*schema.TableSchema, configure func(*spapi.Registry), with []laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 	cfg := laraveltest.Config()
 	cfg.Database.URL = databaseURL
@@ -64,6 +80,9 @@ func build(t testing.TB, databaseURL string, tables []*schema.TableSchema, with 
 		Packages: []laravel.Package{spapi.New(func(r *spapi.Registry) {
 			for _, table := range tables {
 				r.RegisterTable(table)
+			}
+			if configure != nil {
+				configure(r)
 			}
 		})},
 	}

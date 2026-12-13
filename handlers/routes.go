@@ -17,9 +17,8 @@ func notImplemented(r *web.Request) *web.Response {
 // Reserved registers the fixed routes that later tasks fill in. They exist now
 // so a wrong method on them is a 405 envelope with Allow, and so the router
 // resolves them before the generic `{table}` patterns.
-func Reserved(route *routing.Router, rpcPrefix string) {
+func Reserved(route *routing.Router) {
 	route.Post("/mcp/schema", notImplemented)
 	route.Post("/mcp", notImplemented)
 	route.Get("/docs/openapi.json", notImplemented)
-	route.Post("/"+rpcPrefix+"/{function}", notImplemented)
 }

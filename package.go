@@ -10,6 +10,8 @@ import (
 
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/handlers"
+	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/rpc"
 	"github.com/sopheak/sp-api-go/schema"
 )
 
@@ -17,15 +19,43 @@ import (
 // add to it.
 type Registry struct {
 	tables *schema.TableRegistry
+	rpc    *rpc.Dispatcher
 	err    error
+}
+
+func (r *Registry) note(err error) {
+	if err != nil && r.err == nil {
+		r.err = err
+	}
+}
+
+// RegisterGlobalRPC exposes `/{rpc_prefix}/{name}`.
+func (r *Registry) RegisterGlobalRPC(name string, h rpc.Handler, opts ...rpc.Option) {
+	r.note(r.rpc.RegisterGlobal(name, h, opts...))
+}
+
+// RegisterTableRPC exposes `/{table}/{rpc_prefix}/{name}`.
+func (r *Registry) RegisterTableRPC(table, name string, h rpc.Handler, opts ...rpc.Option) {
+	r.note(r.rpc.RegisterTable(table, name, h, opts...))
+}
+
+// RegisterRecordRPC exposes `/{table}/{id}/{rpc_prefix}/{name}`; the handler
+// gets the record, loaded within the caller's tenant.
+func (r *Registry) RegisterRecordRPC(table, name string, h rpc.Handler, opts ...rpc.Option) {
+	r.note(r.rpc.RegisterRecord(table, name, h, opts...))
+}
+
+// AuthorizeRPC sets the check behind rpc.Permissions: it reports whether actor
+// holds one of the permissions. Without it, a function with permissions denies
+// every call.
+func (r *Registry) AuthorizeRPC(check func(ctx context.Context, actor string, permissions []string) bool) {
+	r.rpc.Authorize = check
 }
 
 // RegisterTable exposes a table through the API. A duplicate or nameless table
 // stops startup: Register returns the error.
 func (r *Registry) RegisterTable(t *schema.TableSchema) {
-	if err := r.tables.RegisterTable(t); err != nil && r.err == nil {
-		r.err = err
-	}
+	r.note(r.tables.RegisterTable(t))
 }
 
 // Package implements laravel.Package.
@@ -65,7 +95,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return err
 	}
 	p.cfg = cfg
-	p.registry = Registry{tables: schema.NewRegistry()}
+	p.registry = Registry{tables: schema.NewRegistry(), rpc: rpc.NewDispatcher()}
 	for _, fn := range p.configure {
 		fn(&p.registry)
 	}
@@ -76,12 +106,18 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID)
 
 	prefix := "/" + cfg.Prefix
+	records, dispatcher := p.records, p.registry.rpc
 	app.Services(p)
 	app.Errors(webErrors(handlers.Renderer{Prefix: prefix, Skip: []string{"/mcp"}}))
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
-		handlers.Reserved(api, cfg.RPCPrefix)
-		handlers.CRUD{Service: p.records, RPCPrefix: cfg.RPCPrefix}.Routes(api)
+		handlers.Reserved(api)
+		handlers.CRUD{
+			Service: records, RPCPrefix: cfg.RPCPrefix,
+			Bulk:        &bulk.Service{Records: records, Max: cfg.BulkMax},
+			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
+			RPC: &rpc.Server{Dispatcher: dispatcher, Records: records},
+		}.Routes(api)
 	})
 	return nil
 }

@@ -1,0 +1,150 @@
+// Command contractserver serves sp-api-go on loopback for the client SDK
+// contract suites (projects/sp-nodejs/contract).
+//
+//	go run ./internal/testapp/contractserver --port 8080
+//
+// It listens on 127.0.0.1 only, keeps an in-memory SQLite database, seeds
+// `customers` as projects/sp-nodejs/contract/seed/README.md asks, mounts the
+// routes at /api (SP_API_PREFIX=api, so the base URL is http://127.0.0.1:8080/api)
+// and treats any `Authorization: Bearer <token>` as the signed-in principal
+// "contract". Then:
+//
+//	SP_CONTRACT_URL=http://127.0.0.1:8080/api SP_CONTRACT_TOKEN=any \
+//	    pnpm --dir projects/sp-nodejs/sp-laravel-api-js vitest run test/core/core.contract.test.ts
+//
+// Test-only: it refuses to start when APP_ENV is production, and never binds a
+// non-loopback address.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/web"
+
+	spapi "github.com/sopheak/sp-api-go"
+	"github.com/sopheak/sp-api-go/crud"
+	"github.com/sopheak/sp-api-go/schema"
+)
+
+// principal is the id every bearer caller gets.
+const principal = "contract"
+
+var seed = []struct {
+	name  string
+	total float64
+}{
+	{"Acme, Inc.", 250}, {"Globex", 50}, {"Initech", 120},
+	{"Umbrella", 750}, {"Hooli", 499}, {"Stark", 1000},
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Environ()); err != nil {
+		fmt.Fprintln(os.Stderr, "contractserver:", err)
+		os.Exit(1)
+	}
+}
+
+// refuseProduction stops the server on a production environment name.
+func refuseProduction(appEnv string) error {
+	switch strings.ToLower(strings.TrimSpace(appEnv)) {
+	case "production", "prod":
+		return errors.New("refusing to start: APP_ENV is production; this server accepts any bearer token")
+	}
+	return nil
+}
+
+// loopbackAddr is the only address the server binds.
+func loopbackAddr(port int) (string, error) {
+	if port < 1 || port > 65535 {
+		return "", fmt.Errorf("invalid port %d", port)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port), nil
+}
+
+func run(args, environ []string) error {
+	fs := flag.NewFlagSet("contractserver", flag.ContinueOnError)
+	port := fs.Int("port", 8080, "port to listen on (127.0.0.1 only)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	vars := map[string]string{}
+	for _, kv := range environ {
+		if k, v, ok := strings.Cut(kv, "="); ok && (k == "APP_ENV" || strings.HasPrefix(k, "SP_")) {
+			vars[k] = v
+		}
+	}
+	if err := refuseProduction(vars["APP_ENV"]); err != nil {
+		return err
+	}
+	addr, err := loopbackAddr(*port)
+	if err != nil {
+		return err
+	}
+	for k, v := range map[string]string{"APP_ENV": "local", "DATABASE_URL": "sqlite::memory:", "SP_API_PREFIX": "api"} {
+		if _, set := vars[k]; !set || k == "DATABASE_URL" {
+			vars[k] = v
+		}
+	}
+
+	app, pkg, err := build(config.NewEnv(vars))
+	if err != nil {
+		return err
+	}
+	defer app.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := setup(app.Context(ctx), pkg); err != nil {
+		return err
+	}
+	fmt.Printf("listening on http://%s (routes under /%s)\n", addr, pkg.Config().Prefix)
+	return app.Serve(ctx, addr)
+}
+
+// Customers is the table the core contract tests use.
+func customers() *schema.TableSchema {
+	return schema.NewTable("customers").Column("name", schema.TypeText).Column("total", schema.TypeNumber).Required("name")
+}
+
+func build(env *config.Env) (*laravel.App, *spapi.Package, error) {
+	pkg := spapi.New(func(r *spapi.Registry) { r.RegisterTable(customers()) })
+	app, err := laravel.New(laravel.Options{
+		Env: env, Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{pkg},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Global.Append(bearer) },
+	})
+	return app, pkg, err
+}
+
+// bearer is the harness's authentication: any non-empty bearer token is the
+// principal. A request without one stays a guest.
+var bearer = web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+	if h := r.Header.Get("Authorization"); len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") && strings.TrimSpace(h[7:]) != "" {
+		r = r.WithContext(crud.WithActor(r.Context(), principal))
+	}
+	return next(r)
+})
+
+func setup(ctx context.Context, pkg *spapi.Package) error {
+	if _, err := db.From(ctx).Exec(ctx, `create table customers (id integer primary key autoincrement, name text not null, total double precision)`); err != nil {
+		return err
+	}
+	t, _ := pkg.Tables().Get("customers")
+	for _, row := range seed {
+		if _, err := pkg.Records().Create(ctx, t, crud.Caller{ActorID: principal}, map[string]any{"name": row.name, "total": row.total}); err != nil {
+			return fmt.Errorf("seed %q: %w", row.name, err)
+		}
+	}
+	return nil
+}

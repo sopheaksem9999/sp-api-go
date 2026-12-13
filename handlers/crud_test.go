@@ -429,8 +429,9 @@ func TestFullRouteSetHasNoAmbiguousPair(t *testing.T) {
 	// The app boots (the router rejects overlapping patterns at boot) and the
 	// fixed routes coexist with the wildcard ones.
 	client := app(t)
-	client.PostJSON("/api/v1/rpc/upsert", nil).AssertStatus(501)
-	client.PostJSON("/api/v1/rpc/anything", nil).AssertStatus(501)
+	// A guest is turned away before the router-level 404 can reveal anything.
+	client.PostJSON("/api/v1/rpc/upsert", nil).AssertStatus(401)
+	client.PostJSON("/api/v1/rpc/anything", nil).AssertStatus(401)
 	client.PostJSON("/api/v1/mcp/schema", nil).AssertStatus(501)
 	client.Get("/api/v1/docs/openapi.json").AssertStatus(501)
 	client.PostJSON("/api/v1/accounts/upsert?match_on=email", map[string]any{"name": "z", "email": "z@x.test"}).AssertOK()

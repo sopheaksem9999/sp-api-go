@@ -65,7 +65,7 @@ type TableSchema struct {
 // NewTable starts a schema for the named table. The primary key defaults to
 // `id` and its type to IDInt.
 func NewTable(name string) *TableSchema {
-	return &TableSchema{name: name, primaryKey: "id", idType: IDInt}
+	return &TableSchema{name: name, primaryKey: "id", idType: IDInt, bulk: true}
 }
 
 // PrimaryKey sets the primary key column.
@@ -158,7 +158,7 @@ func (t *TableSchema) OverrideTimestamps(on bool) *TableSchema { t.override = on
 // MCP exposes the table to MCP tools.
 func (t *TableSchema) MCP(on bool) *TableSchema { t.mcp = on; return t }
 
-// BulkOperations allows the bulk endpoints on the table.
+// BulkOperations allows the bulk endpoints on the table (on by default).
 func (t *TableSchema) BulkOperations(on bool) *TableSchema { t.bulk = on; return t }
 
 // Name is the table name.

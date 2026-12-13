@@ -18,6 +18,8 @@ type Config struct {
 	DefaultPerPage int    // SP_API_DEFAULT_PER_PAGE
 	PerPageMax     int    // SP_API_PER_PAGE_MAX
 	BulkMax        int    // SP_API_BULK_MAX
+	BulkOperations bool   // SP_BULK_OPERATIONS: serve the bulk routes
+	BulkBodyBytes  int64  // SP_API_BULK_BODY_BYTES: body limit of the bulk and upsert routes
 	LimitMax       int    // SP_API_LIMIT_MAX (PHP record.limit_max)
 
 	SkipTotalDefault bool // SP_PAGINATION_SKIP_TOTAL
@@ -38,6 +40,8 @@ func ReadConfig(env *config.Env) Config {
 		DefaultPerPage:     env.Int("SP_API_DEFAULT_PER_PAGE", 25),
 		PerPageMax:         env.Int("SP_API_PER_PAGE_MAX", 10000),
 		BulkMax:            env.Int("SP_API_BULK_MAX", 1000),
+		BulkOperations:     env.Bool("SP_BULK_OPERATIONS", true),
+		BulkBodyBytes:      int64(env.Int("SP_API_BULK_BODY_BYTES", 16<<20)),
 		LimitMax:           env.Int("SP_API_LIMIT_MAX", 10000),
 		SkipTotalDefault:   env.Bool("SP_PAGINATION_SKIP_TOTAL", false),
 		CursorComposite:    env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
@@ -74,6 +78,8 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_API_LIMIT_MAX must be at least 1")
 	case c.BulkMax < 1:
 		return fmt.Errorf("sp-api: SP_API_BULK_MAX must be at least 1")
+	case c.BulkBodyBytes < 1024:
+		return fmt.Errorf("sp-api: SP_API_BULK_BODY_BYTES must be at least 1024")
 	case c.MCPAttachments && !c.AttachmentsEnabled:
 		return fmt.Errorf("sp-api: SP_MCP_ATTACHMENTS is true, but the attachments module is disabled (SP_ATTACHMENTS_ENABLED)")
 	}
