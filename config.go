@@ -126,6 +126,8 @@ func ReadConfig(env *config.Env) Config {
 		BroadcastNow:                    env.Bool("SP_BROADCAST_NOW", false),
 		PermissionsEnabled:              env.Bool("SP_PERMISSIONS_ENABLED", env.Bool("SP_PERMISSION_ENABLED", false)),
 		PermissionsCacheTTL:             env.Int("SP_PERMISSIONS_CACHE_TTL", 3600),
+		PermissionTenant:                env.Bool("SP_PERMISSION_TENANT_SCOPED", false),
+		PermissionModelType:             env.String("SP_PERMISSIONS_MODEL_TYPE", ""),
 		PermissionSeparator:             env.String("SP_PERMISSION_SEPARATOR", ":"),
 		OwnRecordsPrefix:                env.String("SP_OWN_RECORDS_PERMISSION_PREFIX", "viewOwn"),
 		OwnerColumns:                    ownerColumns(env.String("SP_OWN_RECORDS_OWNER_COLUMNS", "created_by_id,created_by")),
