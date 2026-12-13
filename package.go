@@ -223,6 +223,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			set.TenantColumn = cfg.TenantColumn
 		}
 		p.files = attachments.NewCore(p.records, set)
+		p.records.WithReadHook(attachments.Table, p.files.ReadHook)
 		p.files.APIPath, p.files.RPCPrefix, p.files.AppURL = "/"+cfg.Prefix, cfg.RPCPrefix, cfg.AppURL
 		p.files.RecordAuthorizer = p.registry.attachment
 		attach.Core = p.files
@@ -344,6 +345,13 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	p.registerCommands(app, cfg, dispatcher)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
+		if p.files != nil {
+			// The attachment URLs a generic read adds are absolute: they need the
+			// request's root, as the module's own functions get it.
+			api = api.Middleware(web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+				return next(r.WithContext(attachments.WithRoot(r.Context(), r.Root())))
+			}))
+		}
 		// The MCP endpoints answer JSON-RPC themselves, as standard handlers: the
 		// framework neither parses their body nor re-renders their errors.
 		if cfg.MCP.SchemaEnabled {

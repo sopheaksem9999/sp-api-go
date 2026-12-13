@@ -30,7 +30,8 @@ const appKey = "base64:dGVzdC1hcHAta2V5LWZvci1zcC1hcGktZ28tMzJieXRlcyE="
 const base = "/api/v1/sp_attachments/rpc/"
 
 func customers() *schema.TableSchema {
-	return schema.NewTable("customers").Column("name", schema.TypeText)
+	return schema.NewTable("customers").Column("name", schema.TypeText).Column("photo_id", schema.TypeUUID).
+		Relation(schema.BelongsTo("photo", "sp_attachments", "photo_id"))
 }
 
 // newApp is an app with the attachments module on, both attachment disks
@@ -55,7 +56,7 @@ func newApp(t *testing.T, env map[string]string, configure ...func(*spapi.Regist
 	if db.From(ctx).Dialect() == db.Postgres {
 		id = "bigserial primary key"
 	}
-	if _, err := db.From(ctx).Exec(ctx, `create table customers (id `+id+`, name text)`); err != nil {
+	if _, err := db.From(ctx).Exec(ctx, `create table customers (id `+id+`, name text, photo_id `+map[bool]string{true: "uuid", false: "varchar(36)"}[db.From(ctx).Dialect() == db.Postgres]+`)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.From(ctx).Exec(ctx, `insert into customers (name) values ('Acme')`); err != nil {
@@ -697,4 +698,60 @@ func TestTenantsNeverSeeEachOthersFiles(t *testing.T) {
 		t.Fatalf("clean = %+v, %v", rep, err)
 	}
 	c.AssertDatabaseEmpty("sp_attachments")
+}
+
+// PHP's AttachmentTrigger::afterRead adds `url`, `download_url` and (when
+// enabled) `preview_url` to every attachment a list or a show returns, and
+// RelationshipResolver adds them to an embedded attachment. The values are the
+// ones the upload answers with.
+func TestGenericReadsAndIncludesCarryTheFileURLs(t *testing.T) {
+	c := newApp(t, map[string]string{"SP_ATTACHMENTS_PREVIEW_URL_ENABLED": "true"})
+	priv := mustUpload(t, c, "a.png", png10, nil)
+	pub := mustUpload(t, c, "b.png", png10, url.Values{"visibility": {"public"}})
+	json := c.WithHeader("Accept", "application/json")
+	same := func(label string, got map[string]any, want map[string]any) {
+		t.Helper()
+		for _, k := range []string{"download_url", "url"} {
+			if s, _ := got[k].(string); s == "" || s != want[k] {
+				t.Errorf("%s: %s = %v, want %v", label, k, got[k], want[k])
+			}
+		}
+		if _, want := want["preview_url"]; want != (got["preview_url"] != nil) {
+			t.Errorf("%s: preview_url = %v, upload had %v", label, got["preview_url"], want)
+		}
+	}
+	type one struct {
+		Data map[string]any `json:"data"`
+	}
+	type many struct {
+		Data []map[string]any `json:"data"`
+	}
+	same("show private", json.Get("/api/v1/sp_attachments/" + priv["id"].(string)).AssertOK().JSON[one]().Data, priv)
+	same("show public", json.Get("/api/v1/sp_attachments/" + pub["id"].(string)).AssertOK().JSON[one]().Data, pub)
+	rows := json.Get("/api/v1/sp_attachments?sortby=id&order=asc").AssertOK().JSON[many]().Data
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	for _, row := range rows {
+		want := priv
+		if row["id"] == pub["id"] {
+			want = pub
+		}
+		same("list "+row["id"].(string), row, want)
+		if _, leaks := row["path"]; leaks {
+			t.Errorf("list leaks path: %v", row)
+		}
+	}
+	// a select that leaves the file location out still gets the URLs (view form)
+	sel := json.Get("/api/v1/sp_attachments?select=id,filename").AssertOK().JSON[many]().Data[0]
+	if sel["url"] == nil || sel["download_url"] == nil {
+		t.Errorf("select dropped the URLs: %v", sel)
+	}
+
+	ctx := c.Context()
+	if _, err := db.From(ctx).Exec(ctx, `update customers set photo_id = ? where id = 1`, pub["id"]); err != nil {
+		t.Fatal(err)
+	}
+	photo := json.Get("/api/v1/customers/1?with=photo(*)").AssertOK().JSON[one]().Data["photo"].(map[string]any)
+	same("include", photo, pub)
 }

@@ -372,6 +372,39 @@ func (c *Core) Present(ctx context.Context, row Row) map[string]any {
 	return out
 }
 
+// ReadHook is the crud read hook of sp_attachments (PHP AttachmentTrigger::
+// afterRead and the include resolver): every attachment a list, a show or an
+// include returns gets `url`, `download_url` and (when enabled) `preview_url`.
+// The hidden `disk`, `path` and the visibility are read from the table in one
+// query, so a client `select` that leaves them out still gets the same URLs.
+func (c *Core) ReadHook(ctx context.Context, caller crud.Caller, rows []map[string]any) error {
+	var ids []any
+	for _, r := range rows {
+		if id := str1(r, "id"); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	full, err := c.rows(ctx, caller, Table, crud.RowsQuery{In: map[string][]any{"id": ids}})
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]Row, len(full))
+	for _, r := range full {
+		byID[strings.ToLower(str1(r, "id"))] = r
+	}
+	for _, r := range rows {
+		src, ok := byID[strings.ToLower(str1(r, "id"))]
+		if !ok {
+			src = r
+		}
+		c.appendURLs(ctx, src, r)
+	}
+	return nil
+}
+
 func (c *Core) fnURL(ctx context.Context, id string, tail ...string) string {
 	u := c.root(ctx) + c.APIPath + "/" + Table
 	if c.RPCPrefix != "" {

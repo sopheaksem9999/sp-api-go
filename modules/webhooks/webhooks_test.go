@@ -3,6 +3,7 @@ package webhooks_test
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -298,5 +299,25 @@ func TestBurstDeliveriesAreDispatchedWithGrowingDelays(t *testing.T) {
 			d = append(d, j.Delay)
 		}
 		t.Fatalf("delays %v", d)
+	}
+}
+
+// PHP builds the payload from the HTTP response data, so its timestamps are the
+// response cast: `Y-m-d\TH:i:s.u\Z`, never the stored `Y-m-d H:i:s`.
+func TestPayloadTimestampsAreISO(t *testing.T) {
+	client := app(t, nil)
+	subscribe(t, client, hookURL, "orders", "*")
+	jobs := queuetest.New(client)
+	client.PostJSON("/api/v1/orders", map[string]any{"number": "A-1"}).AssertOK()
+	client.PatchJSON("/api/v1/orders/1", map[string]any{"status": "paid"}).AssertOK()
+	client.Delete("/api/v1/orders/1").AssertOK()
+	iso := regexp.MustCompile(`"(created|updated)_at":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z"`)
+	for _, j := range jobs.Pushed[webhooks.DeliverJob]() {
+		if got := iso.FindAllString(j.Job.Body, -1); len(got) != 2 {
+			t.Errorf("%s: want ISO created_at and updated_at, body = %s", j.Job.Event, j.Job.Body)
+		}
+	}
+	if n := len(jobs.Pushed[webhooks.DeliverJob]()); n != 3 {
+		t.Fatalf("deliveries = %d", n)
 	}
 }

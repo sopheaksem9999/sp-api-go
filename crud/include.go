@@ -308,6 +308,11 @@ func (s *Service) loadNode(ctx context.Context, c Caller, rows []map[string]any,
 	if err != nil {
 		return err
 	}
+	// PHP decorates an embedded row as it does a listed one (an attachment
+	// gets its URLs); the keys it adds are copied by shape below.
+	if err := s.afterRead(ctx, n.table, c, related.rows); err != nil {
+		return err
+	}
 	// pivot links for belongsToMany: parent key -> related keys
 	var links map[string][]string
 	if n.rel.Kind == schema.KindBelongsToMany && len(related.rows) > 0 {

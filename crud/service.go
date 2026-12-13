@@ -30,6 +30,29 @@ type Service struct {
 	tenantEnabled bool
 	types         typeCache
 	triggers      *triggers.Registry
+	readHooks     map[string]ReadHook
+}
+
+// ReadHook decorates the rows a list, a show or an include returns for one
+// table (PHP afterRead trigger). It runs on the rows of one request at once and
+// edits them in place; its error fails the read.
+type ReadHook func(ctx context.Context, c Caller, rows []map[string]any) error
+
+// WithReadHook sets the read hook of a table. Call it while the package starts;
+// the service is read-only afterwards.
+func (s *Service) WithReadHook(table string, h ReadHook) *Service {
+	if s.readHooks == nil {
+		s.readHooks = map[string]ReadHook{}
+	}
+	s.readHooks[table] = h
+	return s
+}
+
+func (s *Service) afterRead(ctx context.Context, t *schema.TableSchema, c Caller, rows []map[string]any) error {
+	if h := s.readHooks[t.Name()]; h != nil && len(rows) > 0 {
+		return h(ctx, c, rows)
+	}
+	return nil
 }
 
 // NewService builds the record service. tenantEnabled is SP_ENABLE_TENANT_ID.
@@ -294,6 +317,9 @@ func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, val
 	if err != nil {
 		return nil, err
 	}
+	if err := s.afterRead(ctx, t, c, res.Rows); err != nil {
+		return nil, err
+	}
 	return res, nil
 }
 
@@ -401,7 +427,11 @@ func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id 
 	if len(rows) == 0 {
 		return nil, notFound()
 	}
-	return Present(t, rows[0]), nil
+	shown := Present(t, rows[0])
+	if err := s.afterRead(ctx, t, c, []map[string]any{shown}); err != nil {
+		return nil, err
+	}
+	return shown, nil
 }
 
 // read loads one row inside a write's transaction, whatever its soft-delete
