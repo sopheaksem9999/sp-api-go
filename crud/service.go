@@ -288,12 +288,21 @@ func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, val
 	if merr != nil {
 		return nil, merr
 	}
-	if mode == query.ModeAggregate {
-		return nil, envelope.NewError(http.StatusNotImplemented, envelope.GeneralError, "Aggregate queries are not implemented")
-	}
 	spec, perr := query.ParseRequest(values, t)
 	if perr != nil {
 		return nil, perr
+	}
+	if mode == query.ModeAggregate {
+		if len(spec.Aggregates) > 0 {
+			return s.aggregate(ctx, t, c, ts, spec, values)
+		}
+		// PHP: no usable aggregate token (`aggregate=,`) is the plain list.
+		mode = query.ModeCursor
+		if _, hasLimit := values["limit"]; hasLimit {
+			if _, hasPer := values["per_page"]; !hasPer {
+				mode = query.ModeLimit
+			}
+		}
 	}
 	if len(spec.Select) == 0 {
 		spec.Select = visibleColumns(t)
@@ -373,6 +382,57 @@ func (s *Service) list(ctx context.Context, t *schema.TableSchema, c Caller, ts 
 	}
 	res.Rows = PresentAll(t, res.Rows)
 	return res, nil
+}
+
+// aggregate serves `aggregate=` (with `group_by=`): the filtered rows reduced to
+// the group columns plus one `{func}_{column}` value per token, like PHP's
+// applyAggregateAndGroupBy. Sort, select, limit and pagination do not apply.
+func (s *Service) aggregate(ctx context.Context, t *schema.TableSchema, c Caller, ts tenantScope, spec *query.Spec, values url.Values) (*ListResult, error) {
+	var res *ListResult
+	err := s.readTx(ctx, c, func(ctx context.Context) error {
+		ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
+		plain := *spec
+		plain.Select, plain.SortColumn = nil, ""
+		opts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup())}
+		if ts.applies {
+			opts = append(opts, query.WithTenant(c.TenantID))
+		}
+		q, aerr := query.Apply(ctx, withTrashed(t, s.table(ctx, t, ts), trashedFrom(values)), &plain, t, opts...)
+		if aerr != nil {
+			return aerr
+		}
+		d := db.From(ctx).Dialect()
+		for _, col := range spec.GroupBy {
+			q = q.Select(t.Name() + "." + col)
+		}
+		meta := make([]map[string]any, 0, len(spec.Aggregates))
+		for _, a := range spec.Aggregates {
+			target := "*"
+			var column any
+			if a.Column != "" {
+				target, column = d.Quote(t.Name())+"."+d.Quote(a.Column), a.Column
+			}
+			q = q.SelectRaw(strings.ToUpper(a.Func) + "(" + target + ") as " + d.Quote(a.Alias))
+			meta = append(meta, map[string]any{"function": a.Func, "column": column, "alias": a.Alias})
+		}
+		if len(spec.GroupBy) > 0 {
+			q = q.GroupBy(qualified(t, spec.GroupBy)...)
+		}
+		rows, ferr := query.FetchRows(ctx, q)
+		if ferr != nil {
+			return ferr
+		}
+		res = &ListResult{
+			Rows:    PresentAll(t, rows),
+			Meta:    map[string]any{"total": len(rows), "aggregate": meta},
+			Headers: map[string]string{"X-Total-Count": strconv.Itoa(len(rows))},
+		}
+		if len(spec.GroupBy) > 0 {
+			res.Meta["group_by"] = spec.GroupBy
+		}
+		return nil
+	})
+	return res, err
 }
 
 func fetchRows(ctx context.Context, q *db.Query) ([]map[string]any, error) {
