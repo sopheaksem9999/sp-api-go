@@ -90,7 +90,7 @@ func (s *Service) Upsert(ctx context.Context, t *schema.TableSchema, c Caller, m
 	}
 
 	results := make([]map[string]any, 0, len(list))
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		for _, p := range batch {
 			if err := s.upsertOne(ctx, t, ts, match, p.values); err != nil {
 				return err
@@ -135,7 +135,7 @@ func (s *Service) upsertOne(ctx context.Context, t *schema.TableSchema, ts tenan
 		d := db.From(ctx).Dialect()
 		set[v] = db.Raw("coalesce(" + d.Quote(t.Name()) + "." + d.Quote(v) + ", 0) + 1")
 	}
-	_, err := db.Table(t.Name()).UpsertSet(ctx, []db.Values{db.Values(values)}, match, set)
+	_, err := db.Table(t.Name()).UpsertSet(ctx, []db.Values{s.typed(ctx, t.Name(), values)}, match, set)
 	return err
 }
 
@@ -144,9 +144,9 @@ func (s *Service) matchedKey(ctx context.Context, t *schema.TableSchema, ts tena
 	if v, ok := values[t.Key()]; ok && v != nil && !s.keyMayDiffer(match, t) {
 		return v, nil
 	}
-	q := s.table(t, ts)
+	q := s.table(ctx, t, ts)
 	for _, col := range match {
-		q = q.WhereEq(t.Name()+"."+col, values[col])
+		q = s.eq(ctx, q, t.Name(), col, values[col])
 	}
 	rows, err := fetchRows(ctx, q.Select(t.Name()+"."+t.Key()).Limit(1))
 	if err != nil {

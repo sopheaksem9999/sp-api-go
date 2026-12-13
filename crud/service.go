@@ -25,6 +25,7 @@ type Service struct {
 	tables        *schema.TableRegistry
 	query         query.Options
 	tenantEnabled bool
+	types         typeCache
 }
 
 // NewService builds the record service. tenantEnabled is SP_ENABLE_TENANT_ID.
@@ -113,6 +114,9 @@ func (s *Service) tenantFor(t *schema.TableSchema, c Caller) (tenantScope, *enve
 		}
 		value = n
 	}
+	if !tenantTypeOK(col, c.TenantID) {
+		return tenantScope{}, envelope.NewError(http.StatusBadRequest, envelope.InvalidTenantID, "Tenant ID is not valid for this table")
+	}
 	return tenantScope{applies: true, column: t.Tenant(), value: value}, nil
 }
 
@@ -136,10 +140,10 @@ func keyOf(t *schema.TableSchema, id string) (any, bool) {
 	return id, id != ""
 }
 
-func (s *Service) table(t *schema.TableSchema, ts tenantScope) *db.Query {
+func (s *Service) table(ctx context.Context, t *schema.TableSchema, ts tenantScope) *db.Query {
 	q := db.Table(t.Name())
 	if ts.applies {
-		q = q.WhereEq(t.Name()+"."+ts.column, ts.value)
+		q = s.eq(ctx, q, t.Name(), ts.column, ts.value)
 	}
 	return q
 }
@@ -203,8 +207,32 @@ func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, val
 		spec.Select = visibleColumns(t)
 	}
 
-	q := withTrashed(t, s.table(t, ts), trashedFrom(values))
-	var applyOpts []query.ApplyOption
+	var res *ListResult
+	err := s.readTx(ctx, c, func(ctx context.Context) error {
+		var lerr error
+		res, lerr = s.list(ctx, t, c, ts, mode, spec, values)
+		return lerr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// readTx runs a read. On PostgreSQL with tenancy it runs in a transaction that
+// starts with the tenant statement, like every write, so row-level security
+// sees the caller's tenant; elsewhere it just runs.
+func (s *Service) readTx(ctx context.Context, c Caller, fn func(ctx context.Context) error) error {
+	if s.tenantEnabled && db.From(ctx).Dialect() == db.Postgres {
+		return s.Transaction(ctx, c, fn)
+	}
+	return fn(ctx)
+}
+
+func (s *Service) list(ctx context.Context, t *schema.TableSchema, c Caller, ts tenantScope, mode query.Mode, spec *query.Spec, values url.Values) (*ListResult, error) {
+	ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
+	q := withTrashed(t, s.table(ctx, t, ts), trashedFrom(values))
+	applyOpts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup())}
 	if ts.applies {
 		applyOpts = append(applyOpts, query.WithTenant(c.TenantID))
 	}
@@ -227,6 +255,8 @@ func (s *Service) List(ctx context.Context, t *schema.TableSchema, c Caller, val
 		if cerr != nil {
 			return nil, cerr
 		}
+		types := s.pgTypes(ctx, t.Name())
+		cursor.ColumnPG, cursor.KeyPG = types[cursor.Column], types[cursor.PrimaryKey]
 		var xCursor string
 		res.Rows, res.Meta, xCursor, err = query.CursorPage(ctx, q, cursor)
 		res.Headers["X-Cursor"] = xCursor
@@ -270,9 +300,15 @@ func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id 
 			cols = spec.Select
 		}
 	}
-	q := withTrashed(t, s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key), trashedFrom(values)).
-		Select(qualified(t, cols)...).Limit(1)
-	rows, err := query.FetchRows(ctx, q)
+	var rows []map[string]any
+	err := s.readTx(ctx, c, func(ctx context.Context) error {
+		ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
+		q := withTrashed(t, s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key), trashedFrom(values)).
+			Select(qualified(t, cols)...).Limit(1)
+		var ferr error
+		rows, ferr = query.FetchRows(ctx, q)
+		return ferr
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -285,8 +321,8 @@ func (s *Service) Show(ctx context.Context, t *schema.TableSchema, c Caller, id 
 // read loads one row inside a write's transaction, whatever its soft-delete
 // state, for the response.
 func (s *Service) read(ctx context.Context, t *schema.TableSchema, ts tenantScope, key any) (map[string]any, error) {
-	q := s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).Select(qualified(t, visibleColumns(t))...).Limit(1)
-	rows, err := query.FetchRows(ctx, q)
+	q := s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).Select(qualified(t, visibleColumns(t))...).Limit(1)
+	rows, err := query.FetchRows(query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name())), q)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +395,7 @@ func (s *Service) insert(ctx context.Context, t *schema.TableSchema, values map[
 	pk := t.Key()
 	q := db.Table(t.Name())
 	if v, has := values[pk]; has && v != nil {
-		if err := q.Insert(ctx, db.Values(values)); err != nil {
+		if err := q.Insert(ctx, s.typed(ctx, t.Name(), values)); err != nil {
 			return nil, err
 		}
 		return v, nil
@@ -368,16 +404,16 @@ func (s *Service) insert(ctx context.Context, t *schema.TableSchema, values map[
 	case schema.IDUUID:
 		id := str.UUID()
 		values[pk] = id
-		return id, q.Insert(ctx, db.Values(values))
+		return id, q.Insert(ctx, s.typed(ctx, t.Name(), values))
 	case schema.IDString:
 		return nil, bad(http.StatusUnprocessableEntity, "The "+pk+" field is required.")
 	}
 	delete(values, pk)
 	if pk == "id" {
-		id, err := q.InsertGetID(ctx, db.Values(values))
+		id, err := q.InsertGetID(ctx, s.typed(ctx, t.Name(), values))
 		return id, err
 	}
-	return q.Select(pk).InsertReturning[int64](ctx, db.Values(values))
+	return q.Select(pk).InsertReturning[int64](ctx, s.typed(ctx, t.Name(), values))
 }
 
 // Create serves POST /{table}.
@@ -395,7 +431,7 @@ func (s *Service) Create(ctx context.Context, t *schema.TableSchema, c Caller, p
 		return nil, rerr
 	}
 	var out map[string]any
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		key, err := s.insert(ctx, t, p.values)
 		if err != nil {
 			return err
@@ -440,9 +476,9 @@ func (s *Service) Update(ctx context.Context, t *schema.TableSchema, c Caller, i
 	s.stamp(ctx, t, c, ts, p.values, actUpdate)
 
 	var out map[string]any
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		pk := t.Name() + "." + t.Key()
-		row := withTrashed(t, s.table(t, ts).WhereEq(pk, key), trashedNone)
+		row := withTrashed(t, s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key), trashedNone)
 		locked, err := query.FetchRows(ctx, row.Select(pk).LockForUpdate().Limit(1))
 		if err != nil {
 			return err
@@ -450,15 +486,12 @@ func (s *Service) Update(ctx context.Context, t *schema.TableSchema, c Caller, i
 		if len(locked) == 0 {
 			return notFound()
 		}
-		sets := db.Values{}
-		for k, v := range p.values {
-			sets[k] = v
-		}
+		sets := s.typed(ctx, t.Name(), p.values)
 		guarded := row
 		if v := t.Version(); v != "" {
 			sets[v] = db.Raw("coalesce(" + db.From(ctx).Dialect().Quote(v) + ", 0) + 1")
 			if expected.Set {
-				guarded = row.WhereEq(t.Name()+"."+v, expected.Value)
+				guarded = s.eq(ctx, row, t.Name(), v, expected.Value)
 			}
 		}
 		if len(sets) > 0 {
@@ -503,15 +536,15 @@ func (s *Service) Delete(ctx context.Context, t *schema.TableSchema, c Caller, i
 		return 0, notFound()
 	}
 	var n int64
-	err := db.Transaction(ctx, func(ctx context.Context) error {
-		q := s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key)
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
+		q := s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key)
 		var err error
 		if t.HasSoftDeletes() {
-			sets := db.Values{"deleted_at": date.Now(ctx).UTC()}
+			sets := map[string]any{"deleted_at": date.Now(ctx).UTC()}
 			if t.HasUserstamps() && c.ActorID != "" && t.HasColumn("deleted_by") {
 				sets["deleted_by"] = actorValue(t, c.ActorID)
 			}
-			n, err = q.Update(ctx, sets)
+			n, err = q.Update(ctx, s.typed(ctx, t.Name(), sets))
 		} else {
 			n, err = q.Delete(ctx)
 		}
@@ -540,13 +573,13 @@ func (s *Service) Restore(ctx context.Context, t *schema.TableSchema, c Caller, 
 		return 0, notFound()
 	}
 	var n int64
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		sets := db.Values{"deleted_at": nil}
 		if t.HasUserstamps() && t.HasColumn("deleted_by") {
 			sets["deleted_by"] = nil
 		}
 		var err error
-		n, err = s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).WhereNotNull(t.Name()+".deleted_at").Update(ctx, sets)
+		n, err = s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).WhereNotNull(t.Name()+".deleted_at").Update(ctx, sets)
 		if err != nil {
 			return err
 		}
@@ -570,9 +603,9 @@ func (s *Service) ForceDelete(ctx context.Context, t *schema.TableSchema, c Call
 		return 0, notFound()
 	}
 	var n int64
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		var err error
-		n, err = s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), key).Delete(ctx)
+		n, err = s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).Delete(ctx)
 		if err != nil {
 			return err
 		}

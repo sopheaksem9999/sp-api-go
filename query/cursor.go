@@ -33,6 +33,10 @@ type CursorSpec struct {
 	// Selected is the explicit `select=` column list. The cursor column and the
 	// key are added to the query when missing and stripped from the rows.
 	Selected []string
+	// ColumnPG and KeyPG are the PostgreSQL types of the cursor column and the
+	// key ("" off PostgreSQL): cursor values are bound with a typed cast and a
+	// value the type cannot hold is no cursor.
+	ColumnPG, KeyPG string
 }
 
 // ParseCursor reads the cursor parameters of a list request. The cursor
@@ -120,6 +124,12 @@ func CursorPage(ctx context.Context, q *db.Query, spec CursorSpec) (rows []map[s
 	if key != nil && !fitsType(spec.KeyType, key) {
 		key = nil
 	}
+	if hasCursor && !Castable(spec.ColumnPG, cursor) {
+		hasCursor, cursor, key = false, nil, nil
+	}
+	if key != nil && !Castable(spec.KeyPG, key) {
+		key = nil
+	}
 
 	total := 0
 	var lastCursor any
@@ -168,6 +178,7 @@ func CursorPage(ctx context.Context, q *db.Query, spec CursorSpec) (rows []map[s
 		if queryOrder == "asc" {
 			op = ">"
 		}
+		cursor, key := Typed(spec.ColumnPG, cursor), Typed(spec.KeyPG, key)
 		if useComposite && key != nil {
 			// The tie-break compares against the key component, strictly: an
 			// inclusive comparison would serve the cursor row again.

@@ -63,7 +63,7 @@ func (s *Service) parentValue(ctx context.Context, t *schema.TableSchema, ts ten
 	if column == "" || column == t.Key() {
 		return parentKey, nil
 	}
-	rows, err := s.fetchOne(ctx, s.table(t, ts).WhereEq(t.Name()+"."+t.Key(), parentKey).Select(t.Name()+"."+column))
+	rows, err := s.fetchOne(ctx, s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), parentKey).Select(t.Name()+"."+column))
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (s *Service) writeChildren(ctx context.Context, t, target *schema.TableSche
 				rel.Name, t.Name(), raw, pk))
 		}
 		scoped := func(key any) *db.Query {
-			return s.table(target, cts).WhereEq(target.Name()+"."+pk, key).WhereEq(target.Name()+"."+rel.ForeignKey, parent)
+			return s.eq(ctx, s.eq(ctx, s.table(ctx, target, cts), target.Name(), pk, key), target.Name(), rel.ForeignKey, parent)
 		}
 		idRaw, hasPK := item[pk]
 		hasPK = hasPK && idRaw != nil
@@ -127,7 +127,7 @@ func (s *Service) writeChildren(ctx context.Context, t, target *schema.TableSche
 			}
 			q := scoped(childKey)
 			if target.HasSoftDeletes() {
-				_, err = q.Update(ctx, db.Values{"deleted_at": date.Now(ctx).UTC()})
+				_, err = q.Update(ctx, s.typed(ctx, target.Name(), map[string]any{"deleted_at": date.Now(ctx).UTC()}))
 			} else {
 				_, err = q.Delete(ctx)
 			}
@@ -163,7 +163,7 @@ func (s *Service) writeChildren(ctx context.Context, t, target *schema.TableSche
 			if len(found) == 0 {
 				return relatedNotFound(rel, t, idRaw)
 			}
-			if _, err := scoped(childKey).Update(ctx, db.Values(p.values)); err != nil {
+			if _, err := scoped(childKey).Update(ctx, s.typed(ctx, target.Name(), p.values)); err != nil {
 				return err
 			}
 			continue
@@ -226,7 +226,7 @@ func (s *Service) writeLinks(ctx context.Context, t, target *schema.TableSchema,
 			return relatedNotFound(rel, t, idRaw)
 		}
 		pivot := func() *db.Query {
-			return db.Table(rel.Pivot).WhereEq(rel.Pivot+"."+rel.ForeignPivotKey, parent).WhereEq(rel.Pivot+"."+rel.RelatedPivotKey, id)
+			return s.eq(ctx, s.eq(ctx, db.Table(rel.Pivot), rel.Pivot, rel.ForeignPivotKey, parent), rel.Pivot, rel.RelatedPivotKey, id)
 		}
 		if remove {
 			if _, err := pivot().Delete(ctx); err != nil {
@@ -234,7 +234,7 @@ func (s *Service) writeLinks(ctx context.Context, t, target *schema.TableSchema,
 			}
 			continue
 		}
-		visible, err := s.fetchOne(ctx, withTrashed(target, s.table(target, cts).WhereEq(target.Name()+"."+owner, id), trashedNone).Select(target.Name()+"."+owner))
+		visible, err := s.fetchOne(ctx, withTrashed(target, s.eq(ctx, s.table(ctx, target, cts), target.Name(), owner, id), trashedNone).Select(target.Name()+"."+owner))
 		if err != nil {
 			return err
 		}
@@ -248,7 +248,7 @@ func (s *Service) writeLinks(ctx context.Context, t, target *schema.TableSchema,
 		if len(linked) > 0 {
 			continue
 		}
-		if err := db.Table(rel.Pivot).Insert(ctx, db.Values{rel.ForeignPivotKey: parent, rel.RelatedPivotKey: id}); err != nil {
+		if err := db.Table(rel.Pivot).Insert(ctx, s.typed(ctx, rel.Pivot, map[string]any{rel.ForeignPivotKey: parent, rel.RelatedPivotKey: id})); err != nil {
 			return err
 		}
 	}

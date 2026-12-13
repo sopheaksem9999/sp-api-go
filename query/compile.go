@@ -23,19 +23,72 @@ func WithTenant(id string) ApplyOption {
 	return func(a *applier) { a.tenant = id }
 }
 
+// WithColumnTypes gives Apply the PostgreSQL column types of each table it
+// touches, so bound values carry typed casts (see Typed). It has no effect on
+// other dialects.
+func WithColumnTypes(lookup TypeLookup) ApplyOption {
+	return func(a *applier) { a.lookup = lookup }
+}
+
 type applier struct {
+	ctx    context.Context
 	d      db.Dialect
 	table  *schema.TableSchema
 	tenant string
 	err    *envelope.Error
+	lookup TypeLookup
+	types  map[string]map[string]string
 }
+
+// pgType is the PostgreSQL type of a column, or "" off PostgreSQL / when the
+// types are unknown.
+func (a *applier) pgType(table, col string) string {
+	if a.d != db.Postgres || a.lookup == nil {
+		return ""
+	}
+	if a.types == nil {
+		a.types = map[string]map[string]string{}
+	}
+	cols, ok := a.types[table]
+	if !ok {
+		cols = a.lookup(a.ctx, table)
+		a.types[table] = cols
+	}
+	return cols[col]
+}
+
+// bind is v prepared for comparison with table.col: cast on PostgreSQL typed
+// columns. False means v cannot be a value of the column, so nothing matches.
+func (a *applier) bind(table, col string, v any) (any, bool) {
+	typ := a.pgType(table, col)
+	if typ == "" {
+		return v, true
+	}
+	if !Castable(typ, v) {
+		return nil, false
+	}
+	return Typed(typ, v), true
+}
+
+// binds is bind for a list; members that cannot match are dropped.
+func (a *applier) binds(table, col string, vs []any) []any {
+	out := make([]any, 0, len(vs))
+	for _, v := range vs {
+		if b, ok := a.bind(table, col, v); ok {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+const never = "1 = 0"
 
 // Apply turns a Spec into conditions, projection and ordering on q. Every
 // column name comes from the schema, never from the request; values are bound.
 // PostgreSQL-only operators (and the regex family off MySQL/MariaDB/PostgreSQL)
 // answer 422 / 10004 on other dialects.
 func Apply(ctx context.Context, q *db.Query, spec *Spec, table *schema.TableSchema, opts ...ApplyOption) (*db.Query, *envelope.Error) {
-	a := &applier{d: db.From(ctx).Dialect(), table: table}
+	a := &applier{ctx: ctx, d: db.From(ctx).Dialect(), table: table}
 	for _, o := range opts {
 		o(a)
 	}
@@ -117,7 +170,11 @@ func (a *applier) relation(q *db.Query, c Condition) *db.Query {
 	}
 	sub = a.condition(sub, related, c.Columns, c.Op, c.Value, c.Modifier)
 	if a.tenant != "" && related.Tenant() != "" {
-		sub = sub.WhereEq(there+"."+related.Tenant(), a.tenant)
+		if v, ok := a.bind(there, related.Tenant(), a.tenant); ok {
+			sub = sub.WhereEq(there+"."+related.Tenant(), v)
+		} else {
+			sub = sub.WhereRaw(never)
+		}
 	}
 	if related.HasSoftDeletes() {
 		sub = sub.WhereNull(there + ".deleted_at")
@@ -230,6 +287,53 @@ func (a *applier) leaf(q *db.Query, tbl *schema.TableSchema, col string, op Oper
 		return a.postgres(q, quoted, op, v)
 	}
 
+	typ := a.pgType(tbl.Name(), col)
+	// compare is Where for a typed column: the value is cast, and one that
+	// cannot be a value of the column matches nothing.
+	compare := func(operator string, raw any) *db.Query {
+		bound, ok := a.bind(tbl.Name(), col, raw)
+		if !ok {
+			return q.WhereRaw(never)
+		}
+		if typ == "json" {
+			// json has no comparison operators: compare as jsonb.
+			return q.WhereRaw("CAST("+quoted+" AS jsonb) "+operator+" CAST(? AS jsonb)", raw)
+		}
+		return q.Where(full, operator, bound)
+	}
+	// member is IN / NOT IN for a typed column.
+	member := func(negated bool, raws []any) *db.Query {
+		if typ == "json" {
+			marks := make([]string, len(raws))
+			for i := range raws {
+				marks[i] = "CAST(? AS jsonb)"
+			}
+			not := ""
+			if negated {
+				not = "NOT "
+			}
+			if len(raws) == 0 {
+				return q.WhereRaw(map[bool]string{true: "1 = 1", false: never}[negated])
+			}
+			return q.WhereRaw("CAST("+quoted+" AS jsonb) "+not+"IN ("+strings.Join(marks, ", ")+")", raws...)
+		}
+		bound := a.binds(tbl.Name(), col, raws)
+		if negated {
+			if len(bound) == 0 && len(raws) > 0 {
+				return q.WhereNotNull(full) // no member can equal a value of this column
+			}
+			return q.WhereNotIn(full, bound)
+		}
+		return q.WhereIn(full, bound)
+	}
+	// like runs a text pattern against a column that is not text on PostgreSQL.
+	like := func(not, pattern string) *db.Query {
+		if typ != "" && IsCastType(typ) {
+			return q.WhereRaw(quoted+"::text "+not+"like ?", pattern)
+		}
+		return q.Where(full, not+"like", pattern)
+	}
+
 	switch op {
 	case "is", "is_not":
 		return a.is(q, quoted, full, op == "is_not", val)
@@ -237,51 +341,68 @@ func (a *applier) leaf(q *db.Query, tbl *schema.TableSchema, col string, op Oper
 		single, list, isList := equalityOperand(v)
 		switch {
 		case op == "eq" && isList:
-			return q.WhereIn(full, coerceAll(tbl, col, list))
+			return member(false, coerceAll(tbl, col, list))
 		case op == "eq":
-			return q.WhereEq(full, coerce(tbl, col, single))
+			return compare("=", coerce(tbl, col, single))
 		case isList:
-			return q.WhereNotIn(full, coerceAll(tbl, col, list))
+			return member(true, coerceAll(tbl, col, list))
 		}
-		return q.WhereNe(full, coerce(tbl, col, single))
+		if _, ok := a.bind(tbl.Name(), col, coerce(tbl, col, single)); !ok {
+			return q.WhereNotNull(full) // differs from every value of the column
+		}
+		return compare("!=", coerce(tbl, col, single))
 	case "like", "contains":
-		return q.Where(full, "like", "%"+v+"%")
+		return like("", "%"+v+"%")
 	case "not_like":
-		return q.Where(full, "not like", "%"+v+"%")
+		return like("not ", "%"+v+"%")
 	case "ilike":
+		if typ != "" && IsCastType(typ) {
+			return q.WhereRaw(quoted+"::text ilike ?", "%"+strings.ReplaceAll(v, "*", "%")+"%")
+		}
 		return q.WhereLike(full, "%"+strings.ReplaceAll(v, "*", "%")+"%", false)
 	case "not_ilike":
+		if typ != "" && IsCastType(typ) {
+			return q.WhereRaw(quoted+"::text not ilike ?", "%"+strings.ReplaceAll(v, "*", "%")+"%")
+		}
 		return q.WhereNotLike(full, "%"+strings.ReplaceAll(v, "*", "%")+"%", false)
 	case "gt":
-		return q.Where(full, ">", coerce(tbl, col, v))
+		return compare(">", coerce(tbl, col, v))
 	case "lt":
-		return q.Where(full, "<", coerce(tbl, col, v))
+		return compare("<", coerce(tbl, col, v))
 	case "gte":
-		return q.Where(full, ">=", coerce(tbl, col, v))
+		return compare(">=", coerce(tbl, col, v))
 	case "lte":
-		return q.Where(full, "<=", coerce(tbl, col, v))
+		return compare("<=", coerce(tbl, col, v))
 	case "between", "not_between":
 		parts := strings.SplitN(v, ",", 2)
 		if len(parts) != 2 {
 			return q
 		}
 		lo, hi := coerce(tbl, col, strings.TrimSpace(parts[0])), coerce(tbl, col, strings.TrimSpace(parts[1]))
-		if op == "between" {
-			return q.WhereBetween(full, lo, hi)
+		blo, okLo := a.bind(tbl.Name(), col, lo)
+		bhi, okHi := a.bind(tbl.Name(), col, hi)
+		if !okLo || !okHi {
+			if op == "between" {
+				return q.WhereRaw(never)
+			}
+			return q.WhereNotNull(full)
 		}
-		return q.WhereRaw(quoted+" not between ? and ?", lo, hi)
+		if op == "between" {
+			return q.WhereBetween(full, blo, bhi)
+		}
+		return q.WhereRaw(quoted+" not between ? and ?", blo, bhi)
 	case "in":
-		return q.WhereIn(full, coerceAll(tbl, col, listItems(v)))
+		return member(false, coerceAll(tbl, col, listItems(v)))
 	case "not_in":
-		return q.WhereNotIn(full, coerceAll(tbl, col, listItems(v)))
+		return member(true, coerceAll(tbl, col, listItems(v)))
 	case "starts_with":
-		return q.Where(full, "like", v+"%")
+		return like("", v+"%")
 	case "ends_with":
-		return q.Where(full, "like", "%"+v)
+		return like("", "%"+v)
 	case "not_starts_with":
-		return q.Where(full, "not like", v+"%")
+		return like("not ", v+"%")
 	case "not_ends_with":
-		return q.Where(full, "not like", "%"+v)
+		return like("not ", "%"+v)
 	case "date_eq":
 		return q.WhereDate(full, "=", v)
 	case "date_neq":
@@ -296,13 +417,13 @@ func (a *applier) leaf(q *db.Query, tbl *schema.TableSchema, col string, op Oper
 		return q.WhereDate(full, "<=", v)
 	case "empty":
 		def, _ := tbl.ColumnDef(col)
-		if isTextFamily(def.Type) {
+		if isTextFamily(def.Type) && !IsCastType(typ) {
 			return q.WhereGroup(func(g *db.Query) *db.Query { return g.WhereNull(full).OrWhereEq(full, "") })
 		}
 		return q.WhereNull(full)
 	case "not_empty":
 		def, _ := tbl.ColumnDef(col)
-		if isTextFamily(def.Type) {
+		if isTextFamily(def.Type) && !IsCastType(typ) {
 			return q.WhereGroup(func(g *db.Query) *db.Query { return g.WhereNotNull(full).WhereNe(full, "") })
 		}
 		return q.WhereNotNull(full)
@@ -406,7 +527,9 @@ func (a *applier) search(q *db.Query, spec *Spec) *db.Query {
 				}
 				if numeric {
 					for _, c := range number {
-						g = g.OrWhere(a.table.Name()+"."+c, "=", strings.TrimSpace(kw))
+						if b, ok := a.bind(a.table.Name(), c, strings.TrimSpace(kw)); ok {
+							g = g.OrWhere(a.table.Name()+"."+c, "=", b)
+						}
 					}
 				}
 				return g
