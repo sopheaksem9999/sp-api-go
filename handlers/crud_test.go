@@ -458,3 +458,25 @@ func TestListIgnoresHiddenColumnInFilterSortAndSelect(t *testing.T) {
 		res.AssertJSONCount("data", 2)
 	}
 }
+
+// PHP errorWrapped always sends `errors` (an object, `{}` when empty); the
+// success envelope has no `errors` key at all.
+func TestEnvelopeErrorsKeyFollowsPHP(t *testing.T) {
+	client := app(t)
+	ok := client.Get("/api/v1/accounts").AssertOK()
+	if strings.Contains(ok.Body, `"errors"`) {
+		t.Fatalf("success envelope carries errors: %s", ok.Body)
+	}
+	for name, res := range map[string]string{
+		"404":        client.Get("/api/v1/accounts/999999").AssertNotFound().Body,
+		"unknown":    client.Get("/api/v1/nope_table").AssertNotFound().Body,
+		"validation": client.PostJSON("/api/v1/accounts", map[string]any{}).AssertUnprocessable().Body,
+	} {
+		if name != "validation" && !strings.Contains(res, `"errors":{}`) {
+			t.Errorf("%s: error envelope lacks `errors: {}`: %s", name, res)
+		}
+		if name == "validation" && !strings.Contains(res, `"errors":{"`) {
+			t.Errorf("%s: want field errors: %s", name, res)
+		}
+	}
+}

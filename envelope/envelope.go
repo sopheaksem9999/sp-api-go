@@ -17,6 +17,16 @@ type Body struct {
 	Meta      map[string]any `json:"meta"`
 }
 
+// failureBody is the error envelope: PHP errorWrapped always sends `errors`,
+// an object (`{}` when empty), and never a `data` key.
+type failureBody struct {
+	Success   bool           `json:"success"`
+	ErrorCode ErrorCode      `json:"error_code"`
+	Message   string         `json:"message"`
+	Errors    map[string]any `json:"errors"`
+	Meta      map[string]any `json:"meta"`
+}
+
 func baseMeta(r *web.Request, meta map[string]any) map[string]any {
 	out := make(map[string]any, len(meta)+2)
 	for k, v := range meta {
@@ -38,7 +48,11 @@ func OK(r *web.Request, status int, data any, meta map[string]any) *web.Response
 
 // Failure renders err as an error envelope.
 func Failure(r *web.Request, err *Error) *web.Response {
-	res := web.JSON(Body{ErrorCode: err.Code, Message: err.Message, Errors: err.Errors, Meta: baseMeta(r, nil)}).
+	errs := err.Errors
+	if errs == nil {
+		errs = map[string]any{}
+	}
+	res := web.JSON(failureBody{ErrorCode: err.Code, Message: err.Message, Errors: errs, Meta: baseMeta(r, nil)}).
 		WithStatus(err.Status)
 	if err.RetryAfter > 0 {
 		res = res.WithHeader("Retry-After", strconv.FormatInt(err.RetryAfter, 10))
