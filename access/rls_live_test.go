@@ -32,7 +32,7 @@ const (
 )
 
 func notesTable() *schema.TableSchema {
-	return schema.NewTable("rls_notes").IDType(schema.IDUUID).
+	return schema.NewTable("rls_notes").Public().IDType(schema.IDUUID).
 		Column("tenant_id", schema.TypeUUID).Column("body", schema.TypeText).
 		TenantColumn("tenant_id").Required("body")
 }

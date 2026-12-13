@@ -52,6 +52,7 @@ type Context struct {
 	tenant  string
 	actor   string
 	params  map[string]string
+	own     *crud.OwnerScope
 }
 
 // NewContext builds the handler's context. The HTTP layer calls it; tests may too.
@@ -75,7 +76,9 @@ func (c *Context) TenantID() string { return c.tenant }
 func (c *Context) ActorID() string { return c.actor }
 
 // Caller is the tenant and actor as the record service takes them.
-func (c *Context) Caller() crud.Caller { return crud.Caller{TenantID: c.tenant, ActorID: c.actor} }
+func (c *Context) Caller() crud.Caller {
+	return crud.Caller{TenantID: c.tenant, ActorID: c.actor, Own: c.own}
+}
 
 // Params holds the values a `{param}` function name bound.
 func (c *Context) Params() map[string]string { return c.params }

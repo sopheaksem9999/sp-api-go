@@ -15,9 +15,12 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 
+	"github.com/sopheak/sp-api-go/access"
 	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/query"
 	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheak/sp-api-go/triggers"
 )
 
 // Service reads and writes the tables of a registry.
@@ -26,11 +29,19 @@ type Service struct {
 	query         query.Options
 	tenantEnabled bool
 	types         typeCache
+	triggers      *triggers.Registry
 }
 
 // NewService builds the record service. tenantEnabled is SP_ENABLE_TENANT_ID.
 func NewService(tables *schema.TableRegistry, opts query.Options, tenantEnabled bool) *Service {
 	return &Service{tables: tables, query: opts, tenantEnabled: tenantEnabled}
+}
+
+// WithTriggers sets the triggers the writes run. Call it while the package
+// starts; the service is read-only afterwards.
+func (s *Service) WithTriggers(r *triggers.Registry) *Service {
+	s.triggers = r
+	return s
 }
 
 // Tables is the registry the service serves.
@@ -41,21 +52,43 @@ func (s *Service) Tables() *schema.TableRegistry { return s.tables }
 type Caller struct {
 	TenantID string
 	ActorID  string
+	// Own restricts the caller to the rows they own on one table (own-records
+	// scoping). The HTTP layer sets it for a viewOwn holder; host code calling the
+	// service directly leaves it nil and is trusted.
+	Own *OwnerScope
 }
 
-type actorKey struct{}
+// OwnerScope is an own-records restriction: on Table, only rows whose Column
+// equals Owner are reachable (read, update, delete, restore).
+type OwnerScope struct {
+	Table  string
+	Column string
+	Owner  string
+}
+
+// DefaultOwnerColumns are the owner column candidates after the table's own
+// (PHP `record.own_records_owner_columns`).
+var DefaultOwnerColumns = []string{"created_by_id", "created_by"}
+
+// OwnerColumn resolves the column own-records scoping filters on: the table's
+// explicit owner column, then the first of fallbacks the table declares. ""
+// means the table has none and scoping is skipped (PHP).
+func OwnerColumn(t *schema.TableSchema, fallbacks []string) string {
+	for _, c := range append([]string{t.Owner()}, fallbacks...) {
+		if c != "" && t.HasColumn(c) {
+			return c
+		}
+	}
+	return ""
+}
 
 // WithActor records the authenticated principal's id on ctx; the HTTP layer
-// reads it back with ActorFrom to stamp userstamps.
-func WithActor(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, actorKey{}, id)
-}
+// reads it back with ActorFrom to stamp userstamps. It is access.WithActor, the
+// id the default principal source reads.
+func WithActor(ctx context.Context, id string) context.Context { return access.WithActor(ctx, id) }
 
 // ActorFrom returns the principal id set by WithActor, or "".
-func ActorFrom(ctx context.Context) string {
-	id, _ := ctx.Value(actorKey{}).(string)
-	return id
-}
+func ActorFrom(ctx context.Context) string { return access.ActorFrom(ctx) }
 
 // ListResult is one page of a list request.
 type ListResult struct {
@@ -94,11 +127,35 @@ type tenantScope struct {
 	applies bool
 	column  string
 	value   any
+	// ownColumn / ownValue are the own-records filter (empty: none).
+	ownColumn string
+	ownValue  any
 }
 
-// tenantFor resolves the tenant filter of a table: it applies when tenancy is
-// enabled and the table has a tenant column.
+// tenantFor resolves the row scope of a table: the tenant filter, which applies
+// when tenancy is enabled and the table has a tenant column, and the caller's
+// own-records filter.
 func (s *Service) tenantFor(t *schema.TableSchema, c Caller) (tenantScope, *envelope.Error) {
+	ts, err := s.tenantOnly(t, c)
+	if err != nil {
+		return tenantScope{}, err
+	}
+	if c.Own != nil && c.Own.Table == t.Name() && c.Own.Column != "" && t.HasColumn(c.Own.Column) {
+		ts.ownColumn, ts.ownValue = c.Own.Column, ownerValue(t, c.Own.Column, c.Own.Owner)
+	}
+	return ts, nil
+}
+
+func ownerValue(t *schema.TableSchema, column, owner string) any {
+	if col, ok := t.ColumnDef(column); ok && col.Type == schema.TypeNumber {
+		if n, err := strconv.ParseInt(owner, 10, 64); err == nil {
+			return n
+		}
+	}
+	return owner
+}
+
+func (s *Service) tenantOnly(t *schema.TableSchema, c Caller) (tenantScope, *envelope.Error) {
 	if !s.tenantEnabled || t.Tenant() == "" {
 		return tenantScope{}, nil
 	}
@@ -144,6 +201,9 @@ func (s *Service) table(ctx context.Context, t *schema.TableSchema, ts tenantSco
 	q := db.Table(t.Name())
 	if ts.applies {
 		q = s.eq(ctx, q, t.Name(), ts.column, ts.value)
+	}
+	if ts.ownColumn != "" {
+		q = s.eq(ctx, q, t.Name(), ts.ownColumn, ts.ownValue)
 	}
 	return q
 }
@@ -430,8 +490,15 @@ func (s *Service) Create(ctx context.Context, t *schema.TableSchema, c Caller, p
 	if rerr := requireOnCreate(t, p.values); rerr != nil {
 		return nil, rerr
 	}
+	// Creating is not restricted to the caller's own rows (PHP): the row they
+	// create may belong to someone else, and the read-back must still find it.
+	ts.ownColumn = ""
 	var out map[string]any
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
+		tc := triggerContext(t, c, nil, false)
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.BeforeCreate(ctx, tc, p.values) }); err != nil {
+			return err
+		}
 		key, err := s.insert(ctx, t, p.values)
 		if err != nil {
 			return err
@@ -439,8 +506,13 @@ func (s *Service) Create(ctx context.Context, t *schema.TableSchema, c Caller, p
 		if err := s.writeNested(ctx, t, c, ts, key, p.nested); err != nil {
 			return err
 		}
-		out, err = s.read(ctx, t, ts, key)
-		return err
+		if out, err = s.read(ctx, t, ts, key); err != nil {
+			return err
+		}
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.AfterCreate(ctx, tc, out) }); err != nil {
+			return err
+		}
+		return s.emit(ctx, t, c, events.Created, out, nil, false)
 	})
 	if err != nil {
 		return nil, classify(err)
@@ -477,14 +549,14 @@ func (s *Service) Update(ctx context.Context, t *schema.TableSchema, c Caller, i
 
 	var out map[string]any
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
-		pk := t.Name() + "." + t.Key()
 		row := withTrashed(t, s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key), trashedNone)
-		locked, err := query.FetchRows(ctx, row.Select(pk).LockForUpdate().Limit(1))
+		before, err := s.loadOne(ctx, t, row, true)
 		if err != nil {
 			return err
 		}
-		if len(locked) == 0 {
-			return notFound()
+		tc := triggerContext(t, c, before, false)
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.BeforeUpdate(ctx, tc, p.values) }); err != nil {
+			return err
 		}
 		sets := s.typed(ctx, t.Name(), p.values)
 		guarded := row
@@ -506,8 +578,13 @@ func (s *Service) Update(ctx context.Context, t *schema.TableSchema, c Caller, i
 		if err := s.writeNested(ctx, t, c, ts, key, p.nested); err != nil {
 			return err
 		}
-		out, err = s.read(ctx, t, ts, key)
-		return err
+		if out, err = s.read(ctx, t, ts, key); err != nil {
+			return err
+		}
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.AfterUpdate(ctx, tc, out) }); err != nil {
+			return err
+		}
+		return s.emit(ctx, t, c, events.Updated, out, before, false)
 	})
 	if err != nil {
 		return nil, classify(err)
@@ -538,7 +615,14 @@ func (s *Service) Delete(ctx context.Context, t *schema.TableSchema, c Caller, i
 	var n int64
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
 		q := s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key)
-		var err error
+		before, err := s.loadOne(ctx, t, q, false)
+		if err != nil {
+			return err
+		}
+		tc := triggerContext(t, c, before, false)
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.BeforeDelete(ctx, tc) }); err != nil {
+			return err
+		}
 		if t.HasSoftDeletes() {
 			sets := map[string]any{"deleted_at": date.Now(ctx).UTC()}
 			if t.HasUserstamps() && c.ActorID != "" && t.HasColumn("deleted_by") {
@@ -554,7 +638,10 @@ func (s *Service) Delete(ctx context.Context, t *schema.TableSchema, c Caller, i
 		if n == 0 {
 			return notFound()
 		}
-		return nil
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.AfterDelete(ctx, tc, before) }); err != nil {
+			return err
+		}
+		return s.emit(ctx, t, c, events.Deleted, before, nil, false)
 	})
 	return n, classify(err)
 }
@@ -574,19 +661,34 @@ func (s *Service) Restore(ctx context.Context, t *schema.TableSchema, c Caller, 
 	}
 	var n int64
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
+		target := s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).WhereNotNull(t.Name() + ".deleted_at")
+		before, err := s.loadOne(ctx, t, target, false)
+		if err != nil {
+			return err
+		}
+		tc := triggerContext(t, c, before, false)
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.BeforeRestore(ctx, tc) }); err != nil {
+			return err
+		}
 		sets := db.Values{"deleted_at": nil}
 		if t.HasUserstamps() && t.HasColumn("deleted_by") {
 			sets["deleted_by"] = nil
 		}
-		var err error
-		n, err = s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).WhereNotNull(t.Name()+".deleted_at").Update(ctx, sets)
+		n, err = target.Update(ctx, sets)
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return notFound()
 		}
-		return nil
+		restored, err := s.read(ctx, t, ts, key)
+		if err != nil {
+			return err
+		}
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.AfterRestore(ctx, tc, restored) }); err != nil {
+			return err
+		}
+		return s.emit(ctx, t, c, events.Restored, restored, before, false)
 	})
 	return n, classify(err)
 }
@@ -604,15 +706,26 @@ func (s *Service) ForceDelete(ctx context.Context, t *schema.TableSchema, c Call
 	}
 	var n int64
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
-		var err error
-		n, err = s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key).Delete(ctx)
+		target := s.eq(ctx, s.table(ctx, t, ts), t.Name(), t.Key(), key)
+		before, err := s.loadOne(ctx, t, target, false)
+		if err != nil {
+			return err
+		}
+		tc := triggerContext(t, c, before, true)
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.BeforeDelete(ctx, tc) }); err != nil {
+			return err
+		}
+		n, err = target.Delete(ctx)
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return notFound()
 		}
-		return nil
+		if err := s.runTriggers(t, func(tr triggers.RecordTrigger) error { return tr.AfterDelete(ctx, tc, before) }); err != nil {
+			return err
+		}
+		return s.emit(ctx, t, c, events.Deleted, before, nil, true)
 	})
 	return n, classify(err)
 }

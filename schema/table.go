@@ -3,7 +3,10 @@
 // without an application.
 package schema
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // IDType is the primary key's kind. It decides how cursor values are read back.
 type IDType string
@@ -59,13 +62,19 @@ type TableSchema struct {
 	readOnly    []string
 	override    bool
 
+	pms         []string
+	permissions map[string][]string
+	authRead    bool
+	authWrite   bool
+	owner       string
+
 	registry *TableRegistry
 }
 
 // NewTable starts a schema for the named table. The primary key defaults to
 // `id` and its type to IDInt.
 func NewTable(name string) *TableSchema {
-	return &TableSchema{name: name, primaryKey: "id", idType: IDInt, bulk: true}
+	return &TableSchema{name: name, primaryKey: "id", idType: IDInt, bulk: true, authRead: true, authWrite: true}
 }
 
 // PrimaryKey sets the primary key column.
@@ -161,6 +170,46 @@ func (t *TableSchema) MCP(on bool) *TableSchema { t.mcp = on; return t }
 // BulkOperations allows the bulk endpoints on the table (on by default).
 func (t *TableSchema) BulkOperations(on bool) *TableSchema { t.bulk = on; return t }
 
+// PmsName names the resource the table's permissions are built from
+// (`view:invoice`, `update:invoice`, ...). Several names are aliases: holding
+// any one of them is enough. A table without one needs authentication only.
+func (t *TableSchema) PmsName(names ...string) *TableSchema {
+	t.pms = nil
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && !slices.Contains(t.pms, n) {
+			t.pms = append(t.pms, n)
+		}
+	}
+	return t
+}
+
+// Permissions overrides the permissions an action needs (PHP `permissions`):
+// action is `read`, `create`, `update`, `delete`, `restore` or `force_delete`,
+// and the caller needs one of names.
+func (t *TableSchema) Permissions(action string, names ...string) *TableSchema {
+	if t.permissions == nil {
+		t.permissions = map[string][]string{}
+	}
+	t.permissions[action] = slices.Clone(names)
+	return t
+}
+
+// AuthRead says whether reads need an authenticated caller (on by default).
+// Off makes list and show public.
+func (t *TableSchema) AuthRead(on bool) *TableSchema { t.authRead = on; return t }
+
+// AuthWrite says whether writes (create, update, delete, restore, force delete,
+// upsert, bulk) need an authenticated caller (on by default).
+func (t *TableSchema) AuthWrite(on bool) *TableSchema { t.authWrite = on; return t }
+
+// Public makes the whole table public: AuthRead and AuthWrite off.
+func (t *TableSchema) Public() *TableSchema { t.authRead, t.authWrite = false, false; return t }
+
+// OwnerColumn names the column own-records scoping filters on (PHP
+// `ownerColumn`). Without it the first of the configured owner columns the
+// table declares is used.
+func (t *TableSchema) OwnerColumn(column string) *TableSchema { t.owner = column; return t }
+
 // Name is the table name.
 func (t *TableSchema) Name() string { return t.name }
 
@@ -181,6 +230,24 @@ func (t *TableSchema) HasSoftDeletes() bool { return t.softDeletes }
 
 // HasUserstamps reports whether userstamps are on.
 func (t *TableSchema) HasUserstamps() bool { return t.userstamps }
+
+// PmsNames returns the permission resource names.
+func (t *TableSchema) PmsNames() []string { return slices.Clone(t.pms) }
+
+// PermissionOverride returns the permissions set for an action.
+func (t *TableSchema) PermissionOverride(action string) ([]string, bool) {
+	names, ok := t.permissions[action]
+	return slices.Clone(names), ok
+}
+
+// RequiresAuthRead reports whether reads need an authenticated caller.
+func (t *TableSchema) RequiresAuthRead() bool { return t.authRead }
+
+// RequiresAuthWrite reports whether writes need an authenticated caller.
+func (t *TableSchema) RequiresAuthWrite() bool { return t.authWrite }
+
+// Owner is the explicit owner column, or "".
+func (t *TableSchema) Owner() string { return t.owner }
 
 // IsMCP reports whether the table is exposed to MCP.
 func (t *TableSchema) IsMCP() bool { return t.mcp }

@@ -9,7 +9,8 @@ import (
 	"github.com/sopheak/sp-api-go/schema"
 )
 
-// Tables is the table set the write tests run on.
+// Tables is the table set the write tests run on. The tables are public (no
+// authentication): the write, query and bulk tests are about records, not access.
 func Tables() []*schema.TableSchema {
 	stamps := func(t *schema.TableSchema) *schema.TableSchema {
 		return t.Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal).
@@ -17,33 +18,33 @@ func Tables() []*schema.TableSchema {
 			Column("created_by", schema.TypeNumber).Column("updated_by", schema.TypeNumber).Column("deleted_by", schema.TypeNumber)
 	}
 	return []*schema.TableSchema{
-		stamps(schema.NewTable("accounts")).
+		stamps(schema.NewTable("accounts")).Public().
 			Column("name", schema.TypeText).Column("email", schema.TypeText).
 			Column("balance", schema.TypeNumber).Column("active", schema.TypeBoolean).
 			Column("meta", schema.TypeJSON).Column("secret", schema.TypeText).Hidden("secret").
 			Column("version", schema.TypeNumber).
 			Required("name").VersionColumn("version").SoftDeletes(true).Userstamps(true),
-		stamps(schema.NewTable("orders")).
+		stamps(schema.NewTable("orders")).Public().
 			Column("number", schema.TypeText).Column("status", schema.TypeText).
 			Column("customer_id", schema.TypeNumber).
 			Required("number").
 			Relation(schema.HasMany("lines", "order_lines", "order_id")).
 			Relation(schema.BelongsToMany("tags", "tags", "order_tags", "order_id", "tag_id")),
-		schema.NewTable("order_lines").
+		schema.NewTable("order_lines").Public().
 			Column("order_id", schema.TypeNumber).Column("sku", schema.TypeText).Column("qty", schema.TypeNumber).
 			Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal).
 			Required("sku"),
-		schema.NewTable("tags").Column("label", schema.TypeText).Required("label"),
-		schema.NewTable("notes").
+		schema.NewTable("tags").Public().Column("label", schema.TypeText).Required("label"),
+		schema.NewTable("notes").Public().
 			Column("tenant_id", schema.TypeNumber).Column("body", schema.TypeText).
 			Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal).
 			Column("deleted_at", schema.TypeTemporal).
 			TenantColumn("tenant_id").SoftDeletes(true).Required("body"),
-		schema.NewTable("labels").IDType(schema.IDUUID).
+		schema.NewTable("labels").Public().IDType(schema.IDUUID).
 			Column("name", schema.TypeText).Column("code", schema.TypeText).
 			Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal).
 			Required("name"),
-		schema.NewTable("overrides").
+		schema.NewTable("overrides").Public().
 			Column("title", schema.TypeText).
 			Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal).
 			OverrideTimestamps(true),
@@ -79,6 +80,28 @@ func CreateTables(t testing.TB, client *laraveltest.Client) {
 		`create table overrides (id ` + id + `, title text, created_at ` + ts + `, updated_at ` + ts + `)`,
 	}
 	for _, statement := range ddl {
+		if _, err := db.From(ctx).Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// CreatePermissionTables creates the built-in permission tables (PHP layout,
+// without the tenant column).
+func CreatePermissionTables(t testing.TB, client *laraveltest.Client) {
+	t.Helper()
+	ctx := client.Context()
+	id, ts := "integer primary key autoincrement", "timestamp"
+	if db.From(ctx).Dialect() == db.Postgres {
+		id = "bigserial primary key"
+	}
+	for _, statement := range []string{
+		`create table sp_permissions (id ` + id + `, name varchar(191) not null unique, "group" varchar(255), guard_name varchar(255) not null, description text, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_roles (id ` + id + `, name varchar(255) not null, "key" varchar(191) unique, guard_name varchar(255) not null, description text, is_system boolean default false, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_role_permissions (id ` + id + `, role_id bigint not null, permission_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_model_has_roles (id ` + id + `, model_type varchar(191) not null, model_id varchar(191) not null, role_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
+		`create table sp_model_permissions (id ` + id + `, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at ` + ts + `, updated_at ` + ts + `)`,
+	} {
 		if _, err := db.From(ctx).Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}

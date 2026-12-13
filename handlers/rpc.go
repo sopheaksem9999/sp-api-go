@@ -16,6 +16,20 @@ import (
 func (h CRUD) rpcCall(scope rpc.Scope) web.Handler {
 	return func(r *web.Request) *web.Response {
 		tenant, _ := TenantID(r.Context())
+		actor := crud.ActorFrom(r.Context())
+		var own *crud.OwnerScope
+		if h.Access != nil {
+			actor = ""
+			if p, ok := h.Access.Principal(r.Context()); ok {
+				actor = p.ID()
+			}
+			if t, ok := h.Service.Tables().Get(r.PathValue("table")); ok && scope == rpc.Record && actor != "" {
+				var err error
+				if own, err = h.ownerScope(r.Context(), t); err != nil {
+					return fail(r, err)
+				}
+			}
+		}
 		call := rpc.Call{
 			Request:  r,
 			Scope:    scope,
@@ -23,7 +37,8 @@ func (h CRUD) rpcCall(scope rpc.Scope) web.Handler {
 			ID:       r.PathValue("id"),
 			Function: r.PathValue("function"),
 			Tenant:   tenant,
-			Actor:    crud.ActorFrom(r.Context()),
+			Actor:    actor,
+			Own:      own,
 		}
 		// A JSON body is decoded for the handler; other bodies stay on the request.
 		if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "json") {

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/sopheak/sp-api-go/access"
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/envelope"
 	"github.com/sopheak/sp-api-go/modules/bulk"
@@ -27,6 +29,12 @@ type CRUD struct {
 	BulkEnabled   bool          // SP_BULK_OPERATIONS
 	BulkBodyBytes int64         // body limit of the bulk and upsert routes
 	RPC           *rpc.Server   // nil: no RPC routes
+
+	// Access authorizes every table route. Nil serves the routes unauthenticated:
+	// the package always sets it.
+	Access *access.Gate
+	// OwnerColumns are the owner column candidates after a table's own.
+	OwnerColumns []string
 }
 
 // Routes mounts the table endpoints. Reserved prefixes (mcp, docs, the RPC
@@ -151,8 +159,11 @@ func methodNotAllowed(r *web.Request, allow string) *web.Response {
 	return envelope.Failure(r, e)
 }
 
-// resolve finds the table of the request, or the response to send instead.
-func (h CRUD) resolve(r *web.Request) (*schema.TableSchema, crud.Caller, *web.Response) {
+// resolve finds the table of the request, authorizes every action the route
+// performs, and builds the caller. The order is PHP's: the table must exist
+// (404), then the principal (401), then the permission (403). A viewOwn holder
+// gets a Caller restricted to their own rows.
+func (h CRUD) resolve(r *web.Request, actions ...access.Action) (*schema.TableSchema, crud.Caller, *web.Response) {
 	name := r.PathValue("table")
 	if res := h.reservedGuard(r, name); res != nil {
 		return nil, crud.Caller{}, res
@@ -163,7 +174,54 @@ func (h CRUD) resolve(r *web.Request) (*schema.TableSchema, crud.Caller, *web.Re
 			http.StatusNotFound, envelope.ResourceNotFound, fmt.Sprintf("Dynamic Table [%s] not found.", name)))
 	}
 	tenant, _ := TenantID(r.Context())
-	return t, crud.Caller{TenantID: tenant, ActorID: crud.ActorFrom(r.Context())}, nil
+	caller := crud.Caller{TenantID: tenant, ActorID: crud.ActorFrom(r.Context())}
+	if h.Access == nil {
+		return t, caller, nil
+	}
+	rules := access.RulesFor(t)
+	for _, a := range actions {
+		decision, err := h.Access.Decide(r.Context(), rules, a)
+		if err != nil {
+			return nil, crud.Caller{}, fail(r, err)
+		}
+		switch decision {
+		case access.Unauthenticated:
+			return nil, crud.Caller{}, envelope.Failure(r, unauthenticated())
+		case access.Forbidden:
+			return nil, crud.Caller{}, envelope.Failure(r, forbidden())
+		}
+	}
+	if p, ok := h.Access.Principal(r.Context()); ok {
+		caller.ActorID = p.ID()
+	}
+	own, err := h.ownerScope(r.Context(), t)
+	if err != nil {
+		return nil, crud.Caller{}, fail(r, err)
+	}
+	caller.Own = own
+	return t, caller, nil
+}
+
+// ownerScope is the own-records restriction of the signed-in caller on t, or
+// nil. A table that declares no owner column is never restricted (PHP).
+func (h CRUD) ownerScope(ctx context.Context, t *schema.TableSchema) (*crud.OwnerScope, error) {
+	owner, restricted, err := h.Access.OwnScope(ctx, access.RulesFor(t))
+	if err != nil || !restricted {
+		return nil, err
+	}
+	column := crud.OwnerColumn(t, h.OwnerColumns)
+	if column == "" {
+		return nil, nil
+	}
+	return &crud.OwnerScope{Table: t.Name(), Column: column, Owner: owner}, nil
+}
+
+func unauthenticated() *envelope.Error {
+	return envelope.NewError(http.StatusUnauthorized, envelope.InvalidAccess, "Unauthenticated")
+}
+
+func forbidden() *envelope.Error {
+	return envelope.NewError(http.StatusForbidden, envelope.PermissionDenied, "Forbidden")
 }
 
 // body reads the JSON request body with numbers kept exact. An empty body is an
@@ -211,7 +269,7 @@ func objectBody(r *web.Request) (map[string]any, *web.Response) {
 }
 
 func (h CRUD) list(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.View)
 	if res != nil {
 		return res
 	}
@@ -227,7 +285,7 @@ func (h CRUD) list(r *web.Request) *web.Response {
 }
 
 func (h CRUD) show(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.View)
 	if res != nil {
 		return res
 	}
@@ -245,7 +303,7 @@ func (h CRUD) show(r *web.Request) *web.Response {
 }
 
 func (h CRUD) create(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.Create)
 	if res != nil {
 		return res
 	}
@@ -261,7 +319,7 @@ func (h CRUD) create(r *web.Request) *web.Response {
 }
 
 func (h CRUD) update(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.Update)
 	if res != nil {
 		return res
 	}
@@ -280,7 +338,7 @@ func (h CRUD) destroy(r *web.Request) *web.Response {
 	if v := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("force"))); v == "1" || v == "true" || v == "on" || v == "yes" {
 		return h.forceDestroy(r)
 	}
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.Delete)
 	if res != nil {
 		return res
 	}
@@ -292,7 +350,7 @@ func (h CRUD) destroy(r *web.Request) *web.Response {
 }
 
 func (h CRUD) forceDestroy(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.ForceDelete)
 	if res != nil {
 		return res
 	}
@@ -304,7 +362,7 @@ func (h CRUD) forceDestroy(r *web.Request) *web.Response {
 }
 
 func (h CRUD) restore(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.Restore)
 	if res != nil {
 		return res
 	}
@@ -316,7 +374,7 @@ func (h CRUD) restore(r *web.Request) *web.Response {
 }
 
 func (h CRUD) upsert(r *web.Request) *web.Response {
-	t, caller, res := h.resolve(r)
+	t, caller, res := h.resolve(r, access.Create, access.Update)
 	if res != nil {
 		return res
 	}

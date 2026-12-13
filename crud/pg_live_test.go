@@ -26,7 +26,7 @@ const (
 )
 
 func pgDocs() *schema.TableSchema {
-	return schema.NewTable("pg_docs").IDType(schema.IDUUID).
+	return schema.NewTable("pg_docs").Public().IDType(schema.IDUUID).
 		Column("tenant_id", schema.TypeUUID).Column("title", schema.TypeText).
 		Column("doc", schema.TypeJSON).Column("data", schema.TypeJSON).
 		Column("happened_at", schema.TypeTemporal).Column("day", schema.TypeTemporal).

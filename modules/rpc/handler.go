@@ -30,6 +30,8 @@ type Call struct {
 	Function string
 	Tenant   string
 	Actor    string
+	// Own restricts a record-scoped call to the caller's own rows (viewOwn).
+	Own *crud.OwnerScope
 	// Body decodes the JSON body; it is called only when the function runs.
 	Body func() (any, *envelope.Error, error)
 }
@@ -81,8 +83,9 @@ func (s *Server) Serve(call Call) (res *web.Response, err error) {
 		return envelope.Failure(r, e), nil
 	}
 
-	caller := crud.Caller{TenantID: call.Tenant, ActorID: call.Actor}
+	caller := crud.Caller{TenantID: call.Tenant, ActorID: call.Actor, Own: call.Own}
 	c := NewContext(ctx, s.Records, call.Tenant, call.Actor, params)
+	c.own = call.Own
 	c.Function, c.Table, c.ID, c.Method, c.Query = call.Function, call.Table, call.ID, r.Method, r.URL.Query()
 	if c.Query == nil {
 		c.Query = url.Values{}

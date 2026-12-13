@@ -26,6 +26,12 @@ type Config struct {
 	CursorComposite  bool // SP_PAGINATION_CURSOR_COMPOSITE: c1. tokens when paging off the key
 	CursorBoundary   bool // SP_PAGINATION_CURSOR_BOUNDARY: compute last_cursor
 
+	PermissionsEnabled  bool     // SP_PERMISSIONS_ENABLED: the built-in sp_permissions / sp_roles Authorizer
+	PermissionsCacheTTL int      // SP_PERMISSIONS_CACHE_TTL seconds
+	PermissionSeparator string   // SP_PERMISSION_SEPARATOR
+	OwnRecordsPrefix    string   // SP_OWN_RECORDS_PERMISSION_PREFIX; empty turns own-records scoping off
+	OwnerColumns        []string // SP_OWN_RECORDS_OWNER_COLUMNS
+
 	AttachmentsEnabled bool // SP_ATTACHMENTS_ENABLED
 	MCPAttachments     bool // SP_MCP_ATTACHMENTS
 }
@@ -33,22 +39,37 @@ type Config struct {
 // ReadConfig reads the settings from env. It does not validate; see Validate.
 func ReadConfig(env *config.Env) Config {
 	return Config{
-		Prefix:             strings.Trim(env.String("SP_API_PREFIX", "api/v1"), "/"),
-		RPCPrefix:          strings.Trim(env.String("SP_API_RPC_PREFIX", "rpc"), "/"),
-		TenantHeader:       env.String("SP_API_TENANT_HEADER", "X-Tenant-ID"),
-		EnableTenantID:     env.Bool("SP_ENABLE_TENANT_ID", false),
-		DefaultPerPage:     env.Int("SP_API_DEFAULT_PER_PAGE", 25),
-		PerPageMax:         env.Int("SP_API_PER_PAGE_MAX", 10000),
-		BulkMax:            env.Int("SP_API_BULK_MAX", 1000),
-		BulkOperations:     env.Bool("SP_BULK_OPERATIONS", true),
-		BulkBodyBytes:      int64(env.Int("SP_API_BULK_BODY_BYTES", 16<<20)),
-		LimitMax:           env.Int("SP_API_LIMIT_MAX", 10000),
-		SkipTotalDefault:   env.Bool("SP_PAGINATION_SKIP_TOTAL", false),
-		CursorComposite:    env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
-		CursorBoundary:     env.Bool("SP_PAGINATION_CURSOR_BOUNDARY", true),
-		AttachmentsEnabled: env.Bool("SP_ATTACHMENTS_ENABLED", true),
-		MCPAttachments:     env.Bool("SP_MCP_ATTACHMENTS", false),
+		Prefix:              strings.Trim(env.String("SP_API_PREFIX", "api/v1"), "/"),
+		RPCPrefix:           strings.Trim(env.String("SP_API_RPC_PREFIX", "rpc"), "/"),
+		TenantHeader:        env.String("SP_API_TENANT_HEADER", "X-Tenant-ID"),
+		EnableTenantID:      env.Bool("SP_ENABLE_TENANT_ID", false),
+		DefaultPerPage:      env.Int("SP_API_DEFAULT_PER_PAGE", 25),
+		PerPageMax:          env.Int("SP_API_PER_PAGE_MAX", 10000),
+		BulkMax:             env.Int("SP_API_BULK_MAX", 1000),
+		BulkOperations:      env.Bool("SP_BULK_OPERATIONS", true),
+		BulkBodyBytes:       int64(env.Int("SP_API_BULK_BODY_BYTES", 16<<20)),
+		LimitMax:            env.Int("SP_API_LIMIT_MAX", 10000),
+		SkipTotalDefault:    env.Bool("SP_PAGINATION_SKIP_TOTAL", false),
+		CursorComposite:     env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
+		CursorBoundary:      env.Bool("SP_PAGINATION_CURSOR_BOUNDARY", true),
+		PermissionsEnabled:  env.Bool("SP_PERMISSIONS_ENABLED", false),
+		PermissionsCacheTTL: env.Int("SP_PERMISSIONS_CACHE_TTL", 3600),
+		PermissionSeparator: env.String("SP_PERMISSION_SEPARATOR", ":"),
+		OwnRecordsPrefix:    env.String("SP_OWN_RECORDS_PERMISSION_PREFIX", "viewOwn"),
+		OwnerColumns:        ownerColumns(env.String("SP_OWN_RECORDS_OWNER_COLUMNS", "created_by_id,created_by")),
+		AttachmentsEnabled:  env.Bool("SP_ATTACHMENTS_ENABLED", true),
+		MCPAttachments:      env.Bool("SP_MCP_ATTACHMENTS", false),
 	}
+}
+
+func ownerColumns(raw string) []string {
+	var out []string
+	for _, c := range strings.Split(raw, ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // QueryOptions are the pagination settings the list endpoints pass to package
@@ -80,6 +101,10 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_API_BULK_MAX must be at least 1")
 	case c.BulkBodyBytes < 1024:
 		return fmt.Errorf("sp-api: SP_API_BULK_BODY_BYTES must be at least 1024")
+	case c.PermissionSeparator == "":
+		return fmt.Errorf("sp-api: SP_PERMISSION_SEPARATOR must not be empty")
+	case c.PermissionsCacheTTL < 0:
+		return fmt.Errorf("sp-api: SP_PERMISSIONS_CACHE_TTL must not be negative")
 	case c.MCPAttachments && !c.AttachmentsEnabled:
 		return fmt.Errorf("sp-api: SP_MCP_ATTACHMENTS is true, but the attachments module is disabled (SP_ATTACHMENTS_ENABLED)")
 	}

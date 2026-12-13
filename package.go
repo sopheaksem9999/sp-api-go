@@ -3,24 +3,67 @@ package spapi
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 
+	"github.com/sopheak/sp-api-go/access"
 	"github.com/sopheak/sp-api-go/crud"
+	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/handlers"
 	"github.com/sopheak/sp-api-go/modules/bulk"
 	"github.com/sopheak/sp-api-go/modules/rpc"
 	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheak/sp-api-go/triggers"
 )
 
 // Registry is the host's extension point (tables, triggers, hooks). Later tasks
 // add to it.
 type Registry struct {
-	tables *schema.TableRegistry
-	rpc    *rpc.Dispatcher
-	err    error
+	tables   *schema.TableRegistry
+	rpc      *rpc.Dispatcher
+	triggers *triggers.Registry
+
+	authorizer access.Authorizer
+	principals access.PrincipalSource
+	superAdmin func(context.Context, access.AuthenticatedPrincipal) bool
+	builtin    bool
+
+	err error
+}
+
+// RecordTrigger runs a trigger around the writes of a table, inside the write's
+// transaction. Triggers of one table run in registration order.
+func (r *Registry) RecordTrigger(table string, t triggers.RecordTrigger) {
+	if table == "" || t == nil {
+		r.note(errors.New("sp-api: RecordTrigger needs a table and a trigger"))
+		return
+	}
+	r.triggers.Register(table, t)
+}
+
+// Authorizer sets who may do what (PHP `record.authorization`): it is asked
+// whether the caller holds any of the permissions an action needs. Without one,
+// and without BuiltinPermissions, every permissioned action is denied.
+func (r *Registry) Authorizer(a access.Authorizer) { r.authorizer = a }
+
+// BuiltinPermissions makes the sp_permissions / sp_roles tables the Authorizer
+// (the same as SP_PERMISSIONS_ENABLED=true). A host Authorizer replaces it.
+func (r *Registry) BuiltinPermissions() { r.builtin = true }
+
+// Principals sets how the caller is found on a request. The default reads the id
+// a middleware put on the context with crud.WithActor; access.FrameworkPrincipals
+// reads Laravel for Go's auth guard. Any other auth module (sp-jwt-go included)
+// plugs in here, from the host: the package never imports one.
+func (r *Registry) Principals(s access.PrincipalSource) { r.principals = s }
+
+// SuperAdmin names the callers that bypass permission checks and own-records
+// scoping (PHP `permissions.super_admin_callback`).
+func (r *Registry) SuperAdmin(fn func(ctx context.Context, p access.AuthenticatedPrincipal) bool) {
+	r.superAdmin = fn
 }
 
 func (r *Registry) note(err error) {
@@ -64,6 +107,8 @@ type Package struct {
 	registry  Registry
 	cfg       Config
 	records   *crud.Service
+	gate      *access.Gate
+	perms     *access.PermissionService
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -73,6 +118,13 @@ func New(configure ...func(*Registry)) *Package {
 
 // Config returns the settings read at Register.
 func (p *Package) Config() Config { return p.cfg }
+
+// Access returns the authorization pipeline of the table routes.
+func (p *Package) Access() *access.Gate { return p.gate }
+
+// Permissions returns the built-in permission service (also when the host's own
+// Authorizer is in use, so its cache can be flushed).
+func (p *Package) Permissions() *access.PermissionService { return p.perms }
 
 // Records returns the record service behind the table endpoints.
 func (p *Package) Records() *crud.Service { return p.records }
@@ -95,7 +147,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return err
 	}
 	p.cfg = cfg
-	p.registry = Registry{tables: schema.NewRegistry(), rpc: rpc.NewDispatcher()}
+	p.registry = Registry{tables: schema.NewRegistry(), rpc: rpc.NewDispatcher(), triggers: triggers.NewRegistry()}
 	for _, fn := range p.configure {
 		fn(&p.registry)
 	}
@@ -103,7 +155,41 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return p.registry.err
 	}
 
-	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID)
+	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID).WithTriggers(p.registry.triggers)
+
+	p.perms = access.NewPermissionService(time.Duration(cfg.PermissionsCacheTTL) * time.Second)
+	authorizer := p.registry.authorizer
+	if authorizer == nil && (cfg.PermissionsEnabled || p.registry.builtin) {
+		authorizer = p.perms
+	}
+	p.gate = &access.Gate{
+		Principals: p.registry.principals, Authorizer: authorizer, SuperAdmin: p.registry.superAdmin,
+		Separator: cfg.PermissionSeparator, OwnPrefix: cfg.OwnRecordsPrefix, NoOwnRecords: cfg.OwnRecordsPrefix == "",
+	}
+	gate := p.gate
+	if p.registry.rpc.Authorize == nil {
+		p.registry.rpc.Authorize = func(ctx context.Context, _ string, permissions []string) bool {
+			principal, ok := gate.Principal(ctx)
+			if !ok {
+				return false
+			}
+			if gate.SuperAdmin != nil && gate.SuperAdmin(ctx, principal) {
+				return true
+			}
+			held, err := gate.HasAny(ctx, principal, permissions, "", access.Execute)
+			if err != nil {
+				logAuthorizeError(ctx, err)
+				return false
+			}
+			return held
+		}
+	}
+	app.Listeners(laravel.Listen(func(_ context.Context, e events.RecordMutated) error {
+		if access.IsPermissionTable(e.Table) {
+			p.perms.Flush()
+		}
+		return nil
+	}))
 
 	prefix := "/" + cfg.Prefix
 	records, dispatcher := p.records, p.registry.rpc
@@ -116,7 +202,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			Service: records, RPCPrefix: cfg.RPCPrefix,
 			Bulk:        &bulk.Service{Records: records, Max: cfg.BulkMax},
 			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
-			RPC: &rpc.Server{Dispatcher: dispatcher, Records: records},
+			RPC:    &rpc.Server{Dispatcher: dispatcher, Records: records},
+			Access: gate, OwnerColumns: cfg.OwnerColumns,
 		}.Routes(api)
 	})
 	return nil

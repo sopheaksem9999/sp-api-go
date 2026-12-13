@@ -33,6 +33,7 @@ import (
 	"go.laravel.com/web"
 
 	spapi "github.com/sopheak/sp-api-go"
+	"github.com/sopheak/sp-api-go/access"
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/schema"
 )
@@ -119,7 +120,13 @@ func customers() *schema.TableSchema {
 }
 
 func build(env *config.Env) (*laravel.App, *spapi.Package, error) {
-	pkg := spapi.New(func(r *spapi.Registry) { r.RegisterTable(customers()) })
+	pkg := spapi.New(func(r *spapi.Registry) {
+		r.RegisterTable(customers())
+		// A permissive test authorizer: the harness signs any bearer token in as
+		// the principal "contract", and that principal may do everything. A guest
+		// still gets 401 on the authenticated tables.
+		r.Authorizer(access.AllowAll)
+	})
 	app, err := laravel.New(laravel.Options{
 		Env: env, Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{pkg},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Global.Append(bearer) },

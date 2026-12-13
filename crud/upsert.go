@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 
+	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/schema"
 )
 
@@ -89,8 +90,18 @@ func (s *Service) Upsert(ctx context.Context, t *schema.TableSchema, c Caller, m
 		batch[i] = p
 	}
 
+	// The own-records filter cannot ride on ON CONFLICT: it is enforced by probing
+	// the keys first, and lifted for the statements that follow (the row written
+	// may carry another owner).
+	guard := ts
+	ts.ownColumn = ""
 	results := make([]map[string]any, 0, len(list))
 	err := s.Transaction(ctx, c, func(ctx context.Context) error {
+		if guard.ownColumn != "" {
+			if err := s.assertNoForeignMatches(ctx, t, guard, matchOn, batch); err != nil {
+				return err
+			}
+		}
 		for _, p := range batch {
 			if err := s.upsertOne(ctx, t, ts, match, p.values); err != nil {
 				return err
@@ -101,7 +112,16 @@ func (s *Service) Upsert(ctx context.Context, t *schema.TableSchema, c Caller, m
 			}
 			results = append(results, map[string]any{"id": id, "payload": upsertPayload(t, p.values)})
 		}
-		return nil
+		keys := make([]map[string]any, len(batch))
+		for i, p := range batch {
+			keys[i] = map[string]any{}
+			for _, col := range matchOn {
+				if !t.IsHidden(col) {
+					keys[i][col] = p.values[col]
+				}
+			}
+		}
+		return s.emit(ctx, t, c, events.Upserted, map[string]any{"count": len(batch), "match_on": matchOn, "keys": keys}, nil, false)
 	})
 	if err != nil {
 		return nil, classify(err)
