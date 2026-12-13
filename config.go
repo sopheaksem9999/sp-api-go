@@ -32,6 +32,8 @@ type Config struct {
 	PermissionsEnabled  bool     // SP_PERMISSIONS_ENABLED: the built-in sp_permissions / sp_roles Authorizer
 	PermissionsCacheTTL int      // SP_PERMISSIONS_CACHE_TTL seconds
 	PermissionSeparator string   // SP_PERMISSION_SEPARATOR
+	PermissionTenant    bool     // SP_PERMISSION_TENANT_SCOPED: direct permissions are filtered by the pivot tenant (PHP permissions.tenant_scoped)
+	PermissionModelType string   // SP_PERMISSIONS_MODEL_TYPE: match assignments on this model_type too (Go only; empty = model_id alone)
 	OwnRecordsPrefix    string   // SP_OWN_RECORDS_PERMISSION_PREFIX; empty turns own-records scoping off
 	OwnerColumns        []string // SP_OWN_RECORDS_OWNER_COLUMNS
 

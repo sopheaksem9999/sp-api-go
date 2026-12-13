@@ -99,6 +99,7 @@ func (s *Service) writeChildren(ctx context.Context, t, target *schema.TableSche
 	if terr != nil {
 		return terr
 	}
+	cts = s.childOwnScope(ctx, target, c, cts)
 	pk := target.Key()
 	for _, raw := range items(value) {
 		item, isObject := raw.(map[string]any)
@@ -178,6 +179,26 @@ func (s *Service) writeChildren(ctx context.Context, t, target *schema.TableSche
 	return nil
 }
 
+// childOwnScope narrows a child table's row scope by the caller's own-records
+// restriction on it, as PHP's nested writes do (OwnRecordsScope on the child). A
+// guard that refuses the table adds nothing: the write's own permission check
+// already ran on the parent, and PHP only scopes here. Any other guard failure
+// matches no row.
+func (s *Service) childOwnScope(ctx context.Context, target *schema.TableSchema, c Caller, ts tenantScope) tenantScope {
+	if c.ReadGuard == nil || ts.ownColumn != "" {
+		return ts
+	}
+	col, val, deny := s.relatedScope(ctx, c)(target)
+	switch {
+	case deny:
+		// a column that never matches
+		ts.ownColumn, ts.ownValue = target.Key(), nil
+	case col != "":
+		ts.ownColumn, ts.ownValue = col, val
+	}
+	return ts
+}
+
 func relatedNotFound(rel schema.Relation, t *schema.TableSchema, id any) *envelope.Error {
 	return bad(http.StatusUnprocessableEntity, fmt.Sprintf(
 		"Related record '%v' not found for relationship '%s' on table '%s'.", id, rel.Name, t.Name()))
@@ -192,6 +213,7 @@ func (s *Service) writeLinks(ctx context.Context, t, target *schema.TableSchema,
 	if terr != nil {
 		return terr
 	}
+	cts = s.childOwnScope(ctx, target, c, cts)
 	owner := rel.OwnerKey
 	if owner == "" {
 		owner = target.Key()

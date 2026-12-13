@@ -136,3 +136,85 @@ func TestRolledBackWriteDoesNotFlushTheCache(t *testing.T) {
 		t.Fatal("a rolled-back write must not flush: the stale cached answer is still served")
 	}
 }
+
+// PHP matches assignments on the user model's class (`model_type`) and, with
+// `permissions.tenant_scoped`, filters the user's direct permissions by the
+// pivot tenant when a tenant is known (HasRoles::applyTenantScope); the roles
+// query of PermissionRegistrar::resolveUserPermissions has no tenant clause.
+// Go matches on model_id alone by default; SP_PERMISSIONS_MODEL_TYPE and
+// SP_PERMISSION_TENANT_SCOPED opt in to the PHP rules.
+func TestPermissionServiceModelType(t *testing.T) {
+	client := permissionApp(t)
+	ctx := client.Context()
+	seedPermissions(t, ctx)
+	exec(t, ctx, `insert into sp_model_has_roles (model_type, model_id, role_id) values ('App\Models\Admin', '7', 10), ('App\Models\Admin', '9', 10)`)
+	exec(t, ctx, `update sp_model_has_roles set model_type = 'App\Models\User' where model_type = 'user'`)
+	loose := access.NewPermissionService(time.Minute)
+	if !can(t, loose, ctx, "9", "view:post") {
+		t.Fatal("without a model type, id alone matches (the default)")
+	}
+	strict := access.NewPermissionService(time.Minute)
+	strict.Configure(access.PermissionOptions{ModelType: `App\Models\User`})
+	if !can(t, strict, ctx, "7", "view:post") {
+		t.Fatal("a user of the configured model type keeps the role")
+	}
+	if can(t, strict, ctx, "9", "view:post") {
+		t.Fatal("an assignment of another model type must not grant")
+	}
+}
+
+func TestPermissionServiceTenantScopedDirectPermissions(t *testing.T) {
+	client := permissionApp(t)
+	ctx := client.Context()
+	seedPermissions(t, ctx)
+	exec(t, ctx, `delete from sp_model_permissions`)
+	exec(t, ctx, `insert into sp_model_permissions (model_type, model_id, permission_id, tenant_id) values ('user', '8', 3, '1'), ('user', '8', 1, '2'), ('user', '8', 2, null)`)
+	exec(t, ctx, `update sp_model_has_roles set tenant_id = '2' where model_id = '7'`)
+	var tenant string
+	svc := access.NewPermissionService(time.Minute)
+	svc.Configure(access.PermissionOptions{TenantScoped: true, TenantColumn: "tenant_id", Tenant: func(context.Context) string { return tenant }})
+
+	tenant = "1"
+	if !can(t, svc, ctx, "8", "update:post") || can(t, svc, ctx, "8", "view:post") || can(t, svc, ctx, "8", "create:post") {
+		t.Fatal("tenant 1 holds only its own direct assignment")
+	}
+	tenant = "2"
+	if can(t, svc, ctx, "8", "update:post") || !can(t, svc, ctx, "8", "view:post") {
+		t.Fatal("tenant 2 holds only its own direct assignment, and the cache is per tenant")
+	}
+	// the roles query has no tenant clause in PHP: the role of tenant 2 still grants under tenant 1
+	tenant = "1"
+	if !can(t, svc, ctx, "7", "view:post") {
+		t.Fatal("role assignments are not filtered by tenant (PHP)")
+	}
+	// no tenant known: no filter
+	tenant = ""
+	if !can(t, svc, ctx, "8", "update:post") || !can(t, svc, ctx, "8", "view:post") {
+		t.Fatal("without a tenant nothing is filtered")
+	}
+	// off by default
+	plain := access.NewPermissionService(time.Minute)
+	tenant = "1"
+	if !can(t, plain, ctx, "8", "view:post") {
+		t.Fatal("tenant scoping is off unless configured")
+	}
+}
+
+func TestPermissionOptionsComeFromTheEnvironment(t *testing.T) {
+	pivot := func(name, fk string) *schema.TableSchema {
+		return schema.NewTable(name).Column("model_type", schema.TypeText).Column("model_id", schema.TypeText).
+			Column(fk, schema.TypeNumber).Public()
+	}
+	tables := []*schema.TableSchema{pivot("sp_model_permissions", "permission_id"), pivot("sp_model_has_roles", "role_id")}
+	client := testapp.AutoConfigured(t, tables, func(r *spapi.Registry) { r.BuiltinPermissions() },
+		laraveltest.Env(map[string]string{"SP_PERMISSIONS_MODEL_TYPE": "App\\Models\\User"}))
+	testapp.CreatePermissionTables(t, client)
+	ctx := client.Context()
+	seedPermissions(t, ctx)
+	exec(t, ctx, `update sp_model_has_roles set model_type = 'App\Models\User' where model_id = '7'`)
+	exec(t, ctx, `insert into sp_model_has_roles (model_type, model_id, role_id) values ('other', '9', 10)`)
+	svc := spapi.From(ctx).Permissions()
+	if !can(t, svc, ctx, "7", "view:post") || can(t, svc, ctx, "9", "view:post") {
+		t.Fatal("SP_PERMISSIONS_MODEL_TYPE must restrict the built-in service to that model type")
+	}
+}

@@ -345,7 +345,7 @@ func (s *Service) readTx(ctx context.Context, c Caller, fn func(ctx context.Cont
 func (s *Service) list(ctx context.Context, t *schema.TableSchema, c Caller, ts tenantScope, mode query.Mode, spec *query.Spec, values url.Values) (*ListResult, error) {
 	ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
 	q := withTrashed(t, s.table(ctx, t, ts), trashedFrom(values))
-	applyOpts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup())}
+	applyOpts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup()), query.WithRelatedScope(s.relatedScope(ctx, c))}
 	if ts.applies {
 		applyOpts = append(applyOpts, query.WithTenant(c.TenantID))
 	}
@@ -384,6 +384,27 @@ func (s *Service) list(ctx context.Context, t *schema.TableSchema, c Caller, ts 
 	return res, nil
 }
 
+// relatedScope is the own-records restriction of the tables a relation filter
+// reaches. A guard that refuses the table (401 / 403) adds no restriction: PHP
+// does not check read permission for a relation filter, it only scopes it. Any
+// other guard failure matches nothing.
+func (s *Service) relatedScope(ctx context.Context, c Caller) query.RelatedScope {
+	if c.ReadGuard == nil {
+		return nil
+	}
+	return func(rt *schema.TableSchema) (string, any, bool) {
+		scope, err := c.ReadGuard(ctx, rt)
+		if err != nil {
+			var ee *envelope.Error
+			return "", nil, !errors.As(err, &ee)
+		}
+		if scope == nil || scope.Column == "" || !rt.HasColumn(scope.Column) {
+			return "", nil, false
+		}
+		return scope.Column, ownerValue(rt, scope.Column, scope.Owner), false
+	}
+}
+
 // aggregate serves `aggregate=` (with `group_by=`): the filtered rows reduced to
 // the group columns plus one `{func}_{column}` value per token, like PHP's
 // applyAggregateAndGroupBy. Sort, select, limit and pagination do not apply.
@@ -393,7 +414,7 @@ func (s *Service) aggregate(ctx context.Context, t *schema.TableSchema, c Caller
 		ctx = query.WithRowTypes(ctx, s.pgTypes(ctx, t.Name()))
 		plain := *spec
 		plain.Select, plain.SortColumn = nil, ""
-		opts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup())}
+		opts := []query.ApplyOption{query.WithColumnTypes(s.typeLookup()), query.WithRelatedScope(s.relatedScope(ctx, c))}
 		if ts.applies {
 			opts = append(opts, query.WithTenant(c.TenantID))
 		}

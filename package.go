@@ -230,6 +230,10 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 
 	p.perms = access.NewPermissionService(time.Duration(cfg.PermissionsCacheTTL) * time.Second)
+	p.perms.Configure(access.PermissionOptions{
+		ModelType: cfg.PermissionModelType, TenantScoped: cfg.PermissionTenant, TenantColumn: cfg.TenantColumn,
+		Tenant: func(ctx context.Context) string { id, _ := handlers.TenantID(ctx); return id },
+	})
 	authorizer := p.registry.authorizer
 	if authorizer == nil && (cfg.PermissionsEnabled || p.registry.builtin) {
 		authorizer = p.perms

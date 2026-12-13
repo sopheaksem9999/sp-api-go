@@ -29,7 +29,8 @@ func includeTables() []*schema.TableSchema {
 			Relation(schema.BelongsTo("author", "authors", "author_id")).
 			Relation(schema.BelongsToMany("topics", "topics", "article_topics", "article_id", "topic_id")).
 			Relation(schema.HasMany("notes", "article_notes", "article_id")),
-		schema.NewTable("topics").Public().Column("label", schema.TypeText).Column("hidden_flag", schema.TypeText).Hidden("hidden_flag"),
+		schema.NewTable("topics").Public().Column("label", schema.TypeText).Column("hidden_flag", schema.TypeText).Hidden("hidden_flag").
+			Relation(schema.BelongsToMany("articles", "articles", "article_topics", "topic_id", "article_id")),
 		schema.NewTable("article_notes").Public().Column("article_id", schema.TypeNumber).Column("body", schema.TypeText),
 	}
 }
@@ -160,4 +161,39 @@ func TestIncludeNeedsViewPermissionOnTheRelatedTable(t *testing.T) {
 	// authors is public; articles needs view:article, which user 3 lacks
 	actingAs(client, "3").Get("/api/v1/authors/1?with=articles(title)").AssertStatus(403)
 	actingAs(client, "3").Get("/api/v1/authors/1").AssertOK()
+}
+
+// PHP applies OwnRecordsScope inside the EXISTS subquery of a relation filter
+// (QueryBuilderFiltersUtils), so a viewOwn holder cannot learn through
+// `articles.title=eq.Loops` that somebody else's article exists.
+func TestRelationFilterIsScopedByViewOwnOnTheRelatedTable(t *testing.T) {
+	client := includeApp(t, allGrants)
+	// article 2 ("Loops") belongs to user 8; user 9 owns none, user 1 is unrestricted
+	actingAs(client, "1").Get("/api/v1/authors?articles.title=eq.Loops").AssertOK().AssertJSONCount("data", 1)
+	actingAs(client, "9").Get("/api/v1/authors?articles.title=eq.Loops").AssertOK().AssertJSONCount("data", 0)
+	if _, err := db.From(client.Context()).Exec(client.Context(), `update articles set created_by = 9 where id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	actingAs(client, "9").Get("/api/v1/authors?articles.title=eq.Loops").AssertOK().AssertJSONCount("data", 1)
+}
+
+// PHP scopes nested writes by the caller's own-records restriction on the child
+// table (NestedRelationshipWriteScopingTest): a child the caller does not own
+// cannot be edited, deleted or attached through its parent.
+func TestNestedWritesCannotTouchChildrenTheCallerDoesNotOwn(t *testing.T) {
+	client := includeApp(t, allGrants)
+	own := actingAs(client, "9")
+	// articles 1 and 2 belong to users 7 and 8; user 9 owns none of them
+	own.PatchJSON("/api/v1/authors/1", map[string]any{"articles": []any{map[string]any{"id": 2, "title": "HIJACKED"}}})
+	own.PatchJSON("/api/v1/authors/1", map[string]any{"articles": []any{map[string]any{"id": 2, "_delete": true}}})
+	own.PatchJSON("/api/v1/topics/2", map[string]any{"label": "code", "articles": []any{1}}).AssertStatus(422)
+	client.AssertDatabaseHas("articles", map[string]any{"id": 2, "title": "Loops"})
+	client.AssertDatabaseHas("articles", map[string]any{"id": 2, "deleted_at": nil})
+	if _, err := db.From(client.Context()).Exec(client.Context(), `update articles set created_by = 9 where id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	own.PatchJSON("/api/v1/authors/1", map[string]any{"articles": []any{map[string]any{"id": 2, "title": "Mine now"}}}).AssertOK()
+	client.AssertDatabaseHas("articles", map[string]any{"id": 2, "title": "Mine now"})
+	// the unrestricted user is unaffected
+	actingAs(client, "1").PatchJSON("/api/v1/authors/1", map[string]any{"articles": []any{map[string]any{"id": 1, "title": "Engines II"}}}).AssertOK()
 }

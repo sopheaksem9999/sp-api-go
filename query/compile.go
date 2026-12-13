@@ -30,14 +30,27 @@ func WithColumnTypes(lookup TypeLookup) ApplyOption {
 	return func(a *applier) { a.lookup = lookup }
 }
 
+// RelatedScope tells Apply how a viewOwn holder is restricted on a related table
+// a relation filter reaches: the owner column and value to match, or deny to
+// match nothing. An empty column with deny false means no restriction (PHP
+// OwnRecordsScope::apply inside the filter's subquery).
+type RelatedScope func(related *schema.TableSchema) (column string, value any, deny bool)
+
+// WithRelatedScope scopes relation filters (`relation.column=...`) by the
+// caller's own-records restriction on the related table.
+func WithRelatedScope(f RelatedScope) ApplyOption {
+	return func(a *applier) { a.related = f }
+}
+
 type applier struct {
-	ctx    context.Context
-	d      db.Dialect
-	table  *schema.TableSchema
-	tenant string
-	err    *envelope.Error
-	lookup TypeLookup
-	types  map[string]map[string]string
+	related RelatedScope
+	ctx     context.Context
+	d       db.Dialect
+	table   *schema.TableSchema
+	tenant  string
+	err     *envelope.Error
+	lookup  TypeLookup
+	types   map[string]map[string]string
 }
 
 // pgType is the PostgreSQL type of a column, or "" off PostgreSQL / when the
@@ -178,6 +191,15 @@ func (a *applier) relation(q *db.Query, c Condition) *db.Query {
 	}
 	if related.HasSoftDeletes() {
 		sub = sub.WhereNull(there + ".deleted_at")
+	}
+	if a.related != nil {
+		col, val, deny := a.related(related)
+		switch {
+		case deny:
+			sub = sub.WhereRaw(never)
+		case col != "":
+			sub = sub.WhereEq(there+"."+col, val)
+		}
 	}
 	return q.WhereExists(sub)
 }
