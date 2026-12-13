@@ -15,6 +15,7 @@ import (
 	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/internal/testapp"
 	"github.com/sopheak/sp-api-go/modules/audit"
+	"github.com/sopheak/sp-api-go/schema"
 	"github.com/sopheak/sp-api-go/triggers"
 )
 
@@ -324,4 +325,43 @@ func TestAuditRowCarriesIPUserAgentAndRequestID(t *testing.T) {
 	}
 	queuetest.Attempt(t, client.Context(), got).AssertSucceeded()
 	client.AssertDatabaseHas("sp_audit_logs", db.Values{"ip_address": "203.0.113.9", "user_agent": "sp-test/1.0", "request_id": "req-abc-1"})
+}
+
+// PHP builds the audit payload from the same cast record the client gets (probe
+// on the real package: new_data holds `"flag": true`, `"price": 9.5` and
+// `"due": "2026-03-04T05:06:07.000000Z"`), so the stored rows carry the ISO
+// timestamp and the typed values, not the raw database text.
+func TestAuditRowsCarryTheCastRecordLikePHP(t *testing.T) {
+	tables := append(testapp.Tables(), schema.NewTable("due_items").Public().
+		Column("name", schema.TypeText).
+		Column("flag", schema.TypeBoolean).Detail("flag", schema.ColumnInfo{DBType: "boolean"}).
+		Column("price", schema.TypeNumber).Detail("price", schema.ColumnInfo{DBType: "numeric(10,2)"}).
+		Column("due", schema.TypeTemporal).Detail("due", schema.ColumnInfo{DBType: "datetime"}).
+		Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal))
+	client := testapp.AutoConfigured(t, tables, func(r *spapi.Registry) { r.Authorizer(access.AllowAll) },
+		laraveltest.Env(map[string]string{"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "true"}))
+	testapp.CreateTables(t, client)
+	testapp.CreateAuditTable(t, client, false)
+	ctx := client.Context()
+	pg := db.From(ctx).Dialect() == db.Postgres
+	id, flag := "integer primary key autoincrement", "integer"
+	if pg {
+		id, flag = "bigserial primary key", "boolean"
+	}
+	if _, err := db.From(ctx).Exec(ctx, `create table due_items (id `+id+`, name text, flag `+flag+`, price numeric(10,2), due timestamp, created_at timestamp, updated_at timestamp)`); err != nil {
+		t.Fatal(err)
+	}
+	jobs := queuetest.New(client)
+	as(client, "7").PostJSON("/api/v1/due_items", map[string]any{"name": "A", "flag": true, "price": 9.5, "due": "2026-03-04 05:06:07"}).AssertOK()
+	as(client, "7").PatchJSON("/api/v1/due_items/1", map[string]any{"name": "B"}).AssertOK()
+
+	pushed := jobs.Pushed[audit.WriteJob]()
+	if len(pushed) != 2 {
+		t.Fatalf("jobs = %d", len(pushed))
+	}
+	for label, row := range map[string]map[string]any{"created new": pushed[0].Job.New, "updated old": pushed[1].Job.Old, "updated new": pushed[1].Job.New} {
+		if row["flag"] != true || row["price"] != 9.5 || row["due"] != "2026-03-04T05:06:07.000000Z" {
+			t.Errorf("%s = %#v", label, row)
+		}
+	}
 }
