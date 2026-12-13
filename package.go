@@ -4,6 +4,7 @@ package spapi
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"go.laravel.com"
@@ -18,6 +19,7 @@ import (
 	"github.com/sopheak/sp-api-go/modules/attachments"
 	"github.com/sopheak/sp-api-go/modules/audit"
 	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheak/sp-api-go/modules/mcp"
 	"github.com/sopheak/sp-api-go/modules/openapi"
 	"github.com/sopheak/sp-api-go/modules/realtime"
 	"github.com/sopheak/sp-api-go/modules/rpc"
@@ -39,6 +41,7 @@ type Registry struct {
 	attachment func(ctx context.Context, a attachments.RecordAccess) bool
 	superAdmin func(context.Context, access.AuthenticatedPrincipal) bool
 	builtin    bool
+	mcpStdin   io.Reader
 
 	err error
 }
@@ -81,6 +84,11 @@ func (r *Registry) SuperAdmin(fn func(ctx context.Context, p access.Authenticate
 func (r *Registry) AttachmentRecords(check func(ctx context.Context, a attachments.RecordAccess) bool) {
 	r.attachment = check
 }
+
+// MCPStdin sets where `sp-api:mcp` reads its JSON-RPC lines from. The default is
+// the process's standard input; Laravel for Go hands a command no reader for a
+// piped stdin, so tests (and hosts that serve MCP over another stream) set one.
+func (r *Registry) MCPStdin(in io.Reader) { r.mcpStdin = in }
 
 func (r *Registry) note(err error) {
 	if err != nil && r.err == nil {
@@ -128,6 +136,7 @@ type Package struct {
 	cache     *querycache.Service
 	sinks     []sink
 	files     *attachments.Core
+	mcp       *mcp.Server
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -157,6 +166,10 @@ func (p *Package) CleanTempAttachments(ctx context.Context, o attachments.CleanO
 	}
 	return p.files.CleanTemp(ctx, o)
 }
+
+// MCP returns the MCP server: the same tools the HTTP and stdio transports
+// serve, for host code that mounts its own transport.
+func (p *Package) MCP() *mcp.Server { return p.mcp }
 
 // Records returns the record service behind the table endpoints.
 func (p *Package) Records() *crud.Service { return p.records }
@@ -313,9 +326,31 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			docs.WebRoutes(route)
 		})
 	}
+	p.mcp = &mcp.Server{
+		Settings: cfg.MCP, Records: records, Gate: gate, OwnerColumns: cfg.OwnerColumns, Files: p.files,
+		Tenancy: cfg.EnableTenantID, RPCPrefix: cfg.RPCPrefix, APIPrefix: cfg.Prefix,
+		TenantHeader: cfg.TenantHeader, DefaultPerPage: cfg.DefaultPerPage,
+	}
+	app.Commands(&mcp.Command{Server: p.mcp, Input: p.registry.mcpStdin})
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
-		handlers.Reserved(api)
+		// The MCP endpoints answer JSON-RPC themselves, as standard handlers: the
+		// framework neither parses their body nor re-renders their errors.
+		if cfg.MCP.SchemaEnabled {
+			api.Handle("POST /mcp/schema", p.mcp.SchemaHandler())
+		} else {
+			handlers.Disabled(api, "/mcp/schema")
+		}
+		if cfg.MCP.DataEnabled {
+			// A data call needs a caller, not a tenant header: the executor refuses a
+			// tenant-scoped table without one as JSON-RPC -32001.
+			lenient := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, false)).JSON()
+			lenient.Handle("POST /mcp", p.mcp.DataHandler())
+			lenient.Handle("POST /mcp/message", p.mcp.DataHandler())
+		} else {
+			handlers.Disabled(api, "/mcp", "/mcp/message")
+			api.Get("/mcp/sse", handlers.NotFound)
+		}
 		crudHandlers := handlers.CRUD{
 			Service: records, RPCPrefix: cfg.RPCPrefix,
 			Bulk:        &bulk.Service{Records: records, Max: cfg.BulkMax},

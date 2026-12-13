@@ -73,6 +73,8 @@ type TableSchema struct {
 	filterable  []string
 	sortable    []string
 	mcp         bool
+	mcpSet      bool
+	mcpActions  []string
 	bulk        bool
 	required    []string
 	readOnly    []string
@@ -227,8 +229,22 @@ func (t *TableSchema) ReadOnly(columns ...string) *TableSchema {
 // deleted_by) on writes. Off by default: they are stripped from payloads.
 func (t *TableSchema) OverrideTimestamps(on bool) *TableSchema { t.override = on; return t }
 
-// MCP exposes the table to MCP tools.
-func (t *TableSchema) MCP(on bool) *TableSchema { t.mcp = on; return t }
+// MCP says whether MCP agents may see the table: false hides it (also with
+// SP_MCP_MODE=all), true opts it in (required under SP_MCP_MODE=allowlist). A
+// table that never calls MCP is neither: `all` mode shows it, `allowlist` hides
+// it (PHP `mcp` null).
+func (t *TableSchema) MCP(on bool) *TableSchema { t.mcp, t.mcpSet = on, true; return t }
+
+// MCPActions limits which actions of the table MCP agents may call: any of
+// `list`, `read`, `create`, `update`, `delete`. Without it every action the
+// table allows is exposed (PHP `mcpActions`).
+func (t *TableSchema) MCPActions(actions ...string) *TableSchema {
+	t.mcpActions = slices.Clone(actions)
+	if t.mcpActions == nil {
+		t.mcpActions = []string{}
+	}
+	return t
+}
 
 // BulkOperations allows the bulk endpoints on the table (on by default).
 func (t *TableSchema) BulkOperations(on bool) *TableSchema { t.bulk = on; return t }
@@ -357,8 +373,20 @@ func (t *TableSchema) RequiresAuthWrite() bool { return t.authWrite }
 // Owner is the explicit owner column, or "".
 func (t *TableSchema) Owner() string { return t.owner }
 
-// IsMCP reports whether the table is exposed to MCP.
-func (t *TableSchema) IsMCP() bool { return t.mcp }
+// IsMCP reports whether the table was opted in to MCP with MCP(true).
+func (t *TableSchema) IsMCP() bool { return t.mcp && t.mcpSet }
+
+// MCPSetting is the MCP switch: on is its value and set says whether MCP() was
+// called at all (an unset table follows the exposure mode).
+func (t *TableSchema) MCPSetting() (on, set bool) { return t.mcp, t.mcpSet }
+
+// MCPActionList is the actions MCPActions limited the table to; nil means all.
+func (t *TableSchema) MCPActionList() []string {
+	if t.mcpActions == nil {
+		return nil
+	}
+	return slices.Clone(t.mcpActions)
+}
 
 // AllowsBulk reports whether bulk operations are allowed.
 func (t *TableSchema) AllowsBulk() bool { return t.bulk }

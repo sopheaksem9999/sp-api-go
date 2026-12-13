@@ -19,6 +19,12 @@ func TenantID(ctx context.Context) (string, bool) {
 	return id, ok && id != ""
 }
 
+// WithTenant records the tenant on ctx as the Tenant middleware does, for a
+// caller that has no request (the MCP stdio command).
+func WithTenant(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, tenantKey{}, id)
+}
+
 // Tenant resolves the tenant header into the request context and the log
 // context. When required is true a missing header is 10001.
 func Tenant(header string, required bool) web.Middleware {

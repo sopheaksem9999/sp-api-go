@@ -9,16 +9,16 @@ import (
 	"github.com/sopheak/sp-api-go/envelope"
 )
 
-// notImplemented answers reserved routes until their task lands.
-func notImplemented(r *web.Request) *web.Response {
-	return envelope.Failure(r, envelope.NewError(http.StatusNotImplemented, envelope.GeneralError, "Not implemented"))
+// NotFound answers a route whose module is switched off: the same 404 envelope
+// as a route that does not exist.
+func NotFound(r *web.Request) *web.Response {
+	return envelope.Failure(r, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found"))
 }
 
-// Reserved registers the fixed routes that later tasks fill in (the docs routes
-// are real: see modules/openapi). They exist now
-// so a wrong method on them is a 405 envelope with Allow, and so the router
-// resolves them before the generic `{table}` patterns.
-func Reserved(route *routing.Router) {
-	route.Post("/mcp/schema", notImplemented)
-	route.Post("/mcp", notImplemented)
+// Disabled registers the POST routes of a switched-off module as 404 envelopes
+// (the generic `{table}` routes would answer them as a reserved name: 405).
+func Disabled(route *routing.Router, paths ...string) {
+	for _, p := range paths {
+		route.Post(p, NotFound)
+	}
 }

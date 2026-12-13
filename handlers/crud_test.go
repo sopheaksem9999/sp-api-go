@@ -432,7 +432,7 @@ func TestFullRouteSetHasNoAmbiguousPair(t *testing.T) {
 	// A guest is turned away before the router-level 404 can reveal anything.
 	client.PostJSON("/api/v1/rpc/upsert", nil).AssertStatus(401)
 	client.PostJSON("/api/v1/rpc/anything", nil).AssertStatus(401)
-	client.PostJSON("/api/v1/mcp/schema", nil).AssertStatus(501)
+	client.PostJSON("/api/v1/mcp/schema", nil).AssertNotFound()
 	client.Get("/api/v1/docs/openapi.json").AssertOK()
 	client.PostJSON("/api/v1/accounts/upsert?match_on=email", map[string]any{"name": "z", "email": "z@x.test"}).AssertOK()
 	client.Get("/api/v1/accounts/upsert").AssertNotFound()

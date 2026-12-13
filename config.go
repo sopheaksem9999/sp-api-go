@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/config"
 
 	"github.com/sopheak/sp-api-go/modules/attachments"
+	"github.com/sopheak/sp-api-go/modules/mcp"
 	"github.com/sopheak/sp-api-go/query"
 )
 
@@ -69,7 +70,9 @@ type Config struct {
 	FilterDocsURL                   string // SP_LARAVEL_API_FILTER_DOCUMENTATION_URL
 
 	AttachmentsEnabled bool // SP_ATTACHMENTS_ENABLED
-	MCPAttachments     bool // SP_MCP_ATTACHMENTS
+
+	// MCP are the SP_API_MCP_* / SP_MCP_* settings (schema and data servers).
+	MCP mcp.Settings
 
 	// Attachments are the module's own settings (SP_ATTACHMENTS_*, APP_KEY).
 	Attachments attachments.Settings
@@ -126,7 +129,7 @@ func ReadConfig(env *config.Env) Config {
 		DocsLoginAPI:                    env.String("SP_LARAVEL_API_DOCS_LOGIN_API", "/v1/auth/login"),
 		FilterDocsURL:                   env.String("SP_LARAVEL_API_FILTER_DOCUMENTATION_URL", ""),
 		AttachmentsEnabled:              env.Bool("SP_ATTACHMENTS_ENABLED", true),
-		MCPAttachments:                  env.Bool("SP_MCP_ATTACHMENTS", false),
+		MCP:                             mcp.ReadSettings(env),
 		Attachments:                     attachments.ReadSettings(env),
 	}
 }
@@ -202,10 +205,8 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_API_WEBHOOKS_TENANT_RATE must be at least 1")
 	case c.AttachmentsEnabled && c.Attachments.Validate() != nil:
 		return c.Attachments.Validate()
-	case c.MCPAttachments && !c.AttachmentsEnabled:
-		return fmt.Errorf("sp-api: SP_MCP_ATTACHMENTS is true, but the attachments module is disabled (SP_ATTACHMENTS_ENABLED)")
 	}
-	return nil
+	return c.MCP.Validate(c.Attachments.MaxUploadBytes, c.AttachmentsEnabled)
 }
 
 // DocsLoginAllowsPrivate reports whether the docs login may call loopback and
