@@ -11,7 +11,7 @@ import (
 type Body struct {
 	Success   bool           `json:"success"`
 	ErrorCode ErrorCode      `json:"error_code"`
-	Message   string         `json:"message"`
+	Message   string         `json:"message,omitempty"`
 	Data      any            `json:"data,omitzero"`
 	Errors    map[string]any `json:"errors,omitempty"`
 	Meta      map[string]any `json:"meta"`
@@ -42,7 +42,7 @@ func OK(r *web.Request, status int, data any, meta map[string]any) *web.Response
 	if data == nil {
 		data = map[string]any{}
 	}
-	return web.JSON(Body{Success: true, ErrorCode: Success, Message: "Success", Data: data, Meta: baseMeta(r, meta)}).
+	return web.JSON(Body{Success: true, ErrorCode: Success, Data: data, Meta: baseMeta(r, meta)}).
 		WithStatus(status)
 }
 

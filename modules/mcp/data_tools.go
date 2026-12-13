@@ -350,7 +350,7 @@ func (s *Server) envelope(ctx context.Context, data any, meta map[string]any) ma
 		m[k] = v
 	}
 	m["timestamp"] = nowUTC(ctx)
-	return map[string]any{"success": true, "error_code": 0, "message": "Success", "data": data, "meta": m}
+	return map[string]any{"success": true, "error_code": 0, "data": data, "meta": m}
 }
 
 // boundWrite keeps a committed write reported as a success even when its record

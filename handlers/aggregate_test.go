@@ -160,3 +160,15 @@ func TestAggregateGroupByTimestampIsCast(t *testing.T) {
 		t.Fatalf("rows = %#v", body.Data)
 	}
 }
+
+// PHP successWrapped leaves the `message` key out unless a caller passes one,
+// and no controller does: a success envelope is success, error_code, data, meta.
+func TestSuccessEnvelopeHasNoMessageLikePHP(t *testing.T) {
+	client := orderFixture(t)
+	for _, p := range []string{"/api/v1/orders", "/api/v1/orders/1", "/api/v1/orders?aggregate=count"} {
+		body := client.Get(p).AssertOK().JSON[map[string]any]()
+		if _, has := body["message"]; has {
+			t.Errorf("%s: success envelope has a message: %#v", p, body)
+		}
+	}
+}
