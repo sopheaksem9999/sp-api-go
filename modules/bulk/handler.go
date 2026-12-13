@@ -185,6 +185,81 @@ func (s *Service) Typed(ctx context.Context, t *schema.TableSchema, c crud.Calle
 	return nil, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found")
 }
 
+// Prepare is the validation a typed create, update or delete does before it
+// opens its transaction (PHP validates, then either dispatches the async job or
+// writes). It returns the items to queue; a delete yields `{pk: id}` objects.
+func (s *Service) Prepare(t *schema.TableSchema, op Op, payload any) ([]any, *envelope.Error) {
+	switch op {
+	case Create:
+		list, verr := s.items(t, payload, envelopeKeys)
+		if verr != nil {
+			return nil, verr
+		}
+		_, verr = objects(list)
+		return list, verr
+	case Update:
+		list, verr := s.items(t, payload, envelopeKeys)
+		if verr != nil {
+			return nil, verr
+		}
+		rows, verr := objects(list)
+		if verr != nil {
+			return nil, verr
+		}
+		return list, requirePrimaryKeys(t, rows)
+	case Delete:
+		list, verr := s.items(t, payload, deleteEnvelopeKeys)
+		if verr != nil {
+			return nil, verr
+		}
+		ids, verr := deleteIDs(t, list)
+		if verr != nil {
+			return nil, verr
+		}
+		out := make([]any, len(ids))
+		for i, id := range ids {
+			out[i] = map[string]any{t.Key(): id}
+		}
+		return out, nil
+	}
+	return nil, envelope.NewError(http.StatusNotFound, envelope.ResourceNotFound, "Resource not found")
+}
+
+func requirePrimaryKeys(t *schema.TableSchema, rows []map[string]any) *envelope.Error {
+	pk := t.Key()
+	for i, row := range rows {
+		if !present(row[pk]) {
+			return fieldError("Validation failed", map[string][]string{
+				fmt.Sprintf("items.%d.%s", i, pk): {fmt.Sprintf("Primary key (%s) is required for update operation", pk)}})
+		}
+	}
+	return nil
+}
+
+// deleteIDs reads the ids of a bulk delete, first occurrence wins.
+func deleteIDs(t *schema.TableSchema, list []any) ([]any, *envelope.Error) {
+	pk := t.Key()
+	var ids []any
+	seen := map[string]bool{}
+	for i, item := range list {
+		var id any = item
+		if m, ok := item.(map[string]any); ok {
+			if !present(m[pk]) {
+				return nil, fieldError("Validation failed", map[string][]string{
+					fmt.Sprintf("items.%d.%s", i, pk): {fmt.Sprintf("Primary key (%s) is required for delete operation", pk)}})
+			}
+			id = m[pk]
+		} else if !present(item) {
+			return nil, fieldError("Validation failed", map[string][]string{fmt.Sprintf("items.%d", i): {"ID value cannot be empty"}})
+		}
+		if key := idString(id); !seen[key] {
+			seen[key] = true
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (s *Service) create(ctx context.Context, t *schema.TableSchema, c crud.Caller, payload any) (*Result, error) {
 	list, verr := s.items(t, payload, envelopeKeys)
 	if verr != nil {
@@ -225,13 +300,10 @@ func (s *Service) update(ctx context.Context, t *schema.TableSchema, c crud.Call
 	if verr != nil {
 		return nil, verr
 	}
-	pk := t.Key()
-	for i, row := range rows {
-		if !present(row[pk]) {
-			return nil, fieldError("Validation failed", map[string][]string{
-				fmt.Sprintf("items.%d.%s", i, pk): {fmt.Sprintf("Primary key (%s) is required for update operation", pk)}})
-		}
+	if verr := requirePrimaryKeys(t, rows); verr != nil {
+		return nil, verr
 	}
+	pk := t.Key()
 	out := make([]map[string]any, 0, len(rows))
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		for i, row := range rows {
@@ -266,25 +338,11 @@ func (s *Service) delete(ctx context.Context, t *schema.TableSchema, c crud.Call
 	if verr != nil {
 		return nil, verr
 	}
-	pk := t.Key()
-	var ids []any
-	seen := map[string]bool{}
-	for i, item := range list {
-		var id any = item
-		if m, ok := item.(map[string]any); ok {
-			if !present(m[pk]) {
-				return nil, fieldError("Validation failed", map[string][]string{
-					fmt.Sprintf("items.%d.%s", i, pk): {fmt.Sprintf("Primary key (%s) is required for delete operation", pk)}})
-			}
-			id = m[pk]
-		} else if !present(item) {
-			return nil, fieldError("Validation failed", map[string][]string{fmt.Sprintf("items.%d", i): {"ID value cannot be empty"}})
-		}
-		if key := idString(id); !seen[key] {
-			seen[key] = true
-			ids = append(ids, id)
-		}
+	ids, verr := deleteIDs(t, list)
+	if verr != nil {
+		return nil, verr
 	}
+	pk := t.Key()
 	deleted := make([]map[string]any, 0, len(ids))
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		for _, id := range ids {

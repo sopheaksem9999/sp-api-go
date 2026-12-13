@@ -34,7 +34,11 @@ type CRUD struct {
 	Bulk          *bulk.Service // nil: no bulk routes
 	BulkEnabled   bool          // SP_BULK_OPERATIONS
 	BulkBodyBytes int64         // body limit of the bulk and upsert routes
-	RPC           *rpc.Server   // nil: no RPC routes
+	// BulkAsync queues a validated typed bulk create, update or delete for
+	// `?async=1` / `X-Async-Process` (PHP ProcessBulkOperationJob). Nil runs
+	// every batch inline.
+	BulkAsync func(ctx context.Context, t *schema.TableSchema, c crud.Caller, op bulk.Op, items []any) error
+	RPC       *rpc.Server // nil: no RPC routes
 
 	// Access authorizes every table route. Nil serves the routes unauthenticated:
 	// the package always sets it.

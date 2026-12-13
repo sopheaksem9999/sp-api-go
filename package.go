@@ -142,6 +142,7 @@ type Package struct {
 	sinks     []sink
 	files     *attachments.Core
 	mcp       *mcp.Server
+	bulk      *bulk.Service
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -322,6 +323,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 
 	prefix := "/" + cfg.Prefix
 	records, dispatcher := p.records, p.registry.rpc
+	p.bulk = &bulk.Service{Records: records, Max: cfg.BulkMax}
+	app.Jobs(BulkJob{})
 	app.Services(p)
 	app.Errors(webErrors(handlers.Renderer{Prefix: prefix, Skip: []string{"/mcp"}}))
 	if cfg.DocsEnabled {
@@ -360,8 +363,8 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		}
 		crudHandlers := handlers.CRUD{
 			Service: records, RPCPrefix: cfg.RPCPrefix,
-			Bulk:        &bulk.Service{Records: records, Max: cfg.BulkMax},
-			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
+			Bulk:        p.bulk,
+			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes, BulkAsync: dispatchBulk,
 			RPC:    &rpc.Server{Dispatcher: dispatcher, Records: records},
 			Access: gate, OwnerColumns: cfg.OwnerColumns,
 			Cache: p.cache, Debug: cfg.Debug, DocsEnabled: cfg.DocsEnabled,

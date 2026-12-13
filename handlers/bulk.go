@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"go.laravel.com/web"
 
@@ -58,11 +59,34 @@ func (h CRUD) bulkTyped(r *web.Request) *web.Response {
 	if verr != nil {
 		return envelope.Failure(r, verr)
 	}
+	if h.BulkAsync != nil && op != bulk.Upsert && asyncRequested(r) {
+		items, verr := h.Bulk.Prepare(t, op, payload)
+		if verr != nil {
+			return envelope.Failure(r, verr)
+		}
+		if err := h.BulkAsync(r.Context(), t, caller, op, items); err != nil {
+			return fail(r, err)
+		}
+		return envelope.OK(r, http.StatusAccepted, map[string]any{
+			"status": "queued", "message": "Bulk operation queued for processing"}, nil)
+	}
 	result, err := h.Bulk.Typed(r.Context(), t, caller, op, payload, r.URL.Query())
 	if err != nil {
 		return fail(r, err)
 	}
 	return envelope.OK(r, http.StatusOK, result.Data, result.Meta)
+}
+
+// asyncRequested is PHP `$request->boolean('async') || $request->header(
+// 'X-Async-Process')`: the query flag is a boolean string, the header is truthy
+// when it is neither empty nor "0".
+func asyncRequested(r *web.Request) bool {
+	switch strings.ToLower(strings.TrimSpace(r.URL.Query().Get("async"))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	h := r.Header.Get("X-Async-Process")
+	return h != "" && h != "0"
 }
 
 func notFoundResponse(r *web.Request) *web.Response {
