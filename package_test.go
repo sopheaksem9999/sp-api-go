@@ -1,6 +1,7 @@
 package spapi_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,9 +48,13 @@ func TestRegisteredTablesAreReadableAndRegisterIsIdempotent(t *testing.T) {
 	})
 	for range 2 {
 		laraveltest.New(t, laravel.Options{Packages: []laravel.Package{pkg}})
-		tables := pkg.Tables().List()
-		if len(tables) != 1 || tables[0].Name() != "invoices" {
-			t.Fatalf("tables = %v", tables)
+		// The attachments module is on by default and adds its three tables.
+		var names []string
+		for _, tb := range pkg.Tables().List() {
+			names = append(names, tb.Name())
+		}
+		if !slices.Contains(names, "invoices") || len(names) != 4 {
+			t.Fatalf("tables = %v", names)
 		}
 	}
 }

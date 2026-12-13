@@ -1,0 +1,44 @@
+package attachments
+
+import "github.com/sopheak/sp-api-go/schema"
+
+// IsAttachmentTable reports whether name is one of the module's own tables.
+func IsAttachmentTable(name string) bool {
+	return name == Table || name == FoldersTable || name == LinksTable
+}
+
+// Tables are the built-in tables served over the CRUD routes when the module is
+// on (PHP config/sp-attachments.php). `disk` and `path` are hidden: no response,
+// event payload or include ever carries where a file is stored. Rows are made
+// by the upload functions, so POST /sp_attachments is off (PHP canCreate:
+// false). The keys are UUIDs (PHP: "sp_attachments, sp_attachment_folders ...
+// always use uuid"); the link table keeps an integer key.
+func Tables(tenantColumn string) []*schema.TableSchema {
+	stamps := func(t *schema.TableSchema) *schema.TableSchema {
+		t.Column("created_at", schema.TypeTemporal).Column("updated_at", schema.TypeTemporal)
+		if tenantColumn != "" {
+			t.Column(tenantColumn, schema.TypeText).TenantColumn(tenantColumn)
+		}
+		return t
+	}
+	return []*schema.TableSchema{
+		stamps(schema.NewTable(Table).IDType(schema.IDUUID).PmsName(Table, "attachment").
+			Column("folder_id", schema.TypeText).Column("title", schema.TypeText).Column("caption", schema.TypeText).
+			Column("disk", schema.TypeText).Column("path", schema.TypeText).Column("filename", schema.TypeText).
+			Column("mime_type", schema.TypeText).Column("size", schema.TypeNumber).Column("visibility", schema.TypeText).
+			Column("temp_timeout", schema.TypeTemporal).
+			Hidden("disk", "path").Required("disk", "path", "filename", "mime_type", "size", "visibility").
+			Default("visibility", "private").Searchable("title", "filename").
+			Disable("create")),
+		stamps(schema.NewTable(FoldersTable).IDType(schema.IDUUID).PmsName("attachment").
+			Column("name", schema.TypeText).Column("parent_id", schema.TypeText).Column("scope", schema.TypeText).
+			Column("visibility", schema.TypeText).Column("owner_type", schema.TypeText).Column("owner_id", schema.TypeText).
+			Column("metadata", schema.TypeJSON).
+			Required("name", "scope", "visibility").Default("scope", "internal").Default("visibility", "private").
+			Searchable("name")),
+		stamps(schema.NewTable(LinksTable).PmsName("attachment").
+			Column("attachment_id", schema.TypeText).Column("record_id", schema.TypeText).
+			Column("record_type", schema.TypeText).Column("collection_name", schema.TypeText).
+			Required("attachment_id", "record_id", "record_type")),
+	}
+}

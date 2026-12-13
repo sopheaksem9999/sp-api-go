@@ -1,0 +1,51 @@
+{
+    "app_key": "base64:dGVzdC1hcHAta2V5LWZvci1zcC1hcGktZ28tMzJieXRlcyE=",
+    "upload": [
+        {
+            "key": "attachments/private/2026/12/13/3f2504e0-4f89-41d3-9a0c-0305e82c3301.pdf",
+            "disk": "local",
+            "tenant": "tenant-a",
+            "context": "",
+            "expires": 1798000000,
+            "token": "9b3c577f9b559b1f82a27cfae5d8d84573c3f5d1b06945fb07470fabd281fd4b"
+        },
+        {
+            "key": "attachments/public/2026/12/13/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            "disk": "public",
+            "tenant": "",
+            "context": "",
+            "expires": 1798000001,
+            "token": "23d9583aa9a584e85cc930959ea7a7ac58dff99065053fe7e3f0cb90ae7e4b34"
+        },
+        {
+            "key": "attachments/private/2026/01/02/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.png",
+            "disk": "local",
+            "tenant": "42",
+            "context": "UPLOADID-xyz/+=",
+            "expires": 1900000000,
+            "token": "ea80aa78d5265c1dc9dfa758c42a5d8e7e5522f014f9fc140baef8ba88b91672"
+        },
+        {
+            "key": "attachments/private/2026/12/13/3f2504e0-4f89-41d3-9a0c-0305e82c3301.txt",
+            "disk": "local",
+            "tenant": "t-é",
+            "context": "mcp:d30d57a632dd5c205715d7989b6f131e423ffa2491bc79f517d879fdf9757f82",
+            "expires": 1798000002,
+            "token": "84f2f09a83a6ce6ce682f3b1e7da39b2c26d7b219aef0b812e0e80643cd1796a"
+        }
+    ],
+    "preview": [
+        {
+            "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            "tenant": "tenant-a",
+            "expires": 1798000300,
+            "signature": "81c14d1dd86d429608697d58cbffad6685e62c427606dbbe424646cc297e11db"
+        },
+        {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "tenant": "",
+            "expires": 1798000301,
+            "signature": "a40c8dde027474c696b849e166e1a0c49ce784addc0efffc9a5d7aa60ff0c4a4"
+        }
+    ]
+}

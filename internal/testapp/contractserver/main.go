@@ -98,6 +98,9 @@ func run(args, environ []string) error {
 	for k, v := range map[string]string{
 		"APP_ENV": "local", "DATABASE_URL": "sqlite::memory:", "SP_API_PREFIX": "api",
 		"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "true", "SP_LARAVEL_API_WEBHOOKS_ENABLED": "true", "SP_BROADCAST_EVENTS": "true",
+		// the attachments module is on with its default (direct upload off); files go to a
+		// throwaway directory, signed tokens use a throwaway key
+		"SP_ATTACHMENTS_ENABLED": "true", "APP_KEY": "base64:Y29udHJhY3RzZXJ2ZXItdGhyb3dhd2F5LWtleS0zMmI=",
 	} {
 		if _, set := vars[k]; !set || k == "DATABASE_URL" {
 			vars[k] = v
@@ -139,6 +142,17 @@ func build(env *config.Env) (*laravel.App, *spapi.Package, error) {
 	})
 	app, err := laravel.New(laravel.Options{
 		Env: env, Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{pkg},
+		Configure: func(cfg *config.Config, _ *config.Env) {
+			// the module's two disks live in a temp directory that dies with the process
+			dir, derr := os.MkdirTemp("", "contractserver-files-")
+			if derr != nil {
+				panic(derr)
+			}
+			cfg.Filesystems.Disks = map[string]config.Disk{
+				"local":  config.LocalDisk{Root: dir + "/local"},
+				"public": config.LocalDisk{Root: dir + "/public", Mount: "/storage", Public: true},
+			}
+		},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Global.Append(bearer) },
 	})
 	return app, pkg, err
@@ -187,8 +201,11 @@ var permissionDDL = []string{
 	`create table sp_model_permissions (id integer primary key autoincrement, model_type varchar(191) not null, model_id varchar(191) not null, permission_id bigint not null, created_at timestamp, updated_at timestamp)`,
 }
 
-// moduleDDL is the audit and webhook tables (PHP migration layout).
+// moduleDDL is the audit, webhook and attachment tables (PHP migration layout).
 var moduleDDL = []string{
+	`create table sp_attachments (id varchar(36) primary key, folder_id varchar(255), title varchar(255), caption text, disk varchar(255) not null, path varchar(255) not null, filename varchar(255) not null, mime_type varchar(255) not null, size bigint not null, visibility varchar(255) not null default 'private', temp_timeout timestamp, created_at timestamp, updated_at timestamp)`,
+	`create table sp_attachment_folders (id varchar(36) primary key, name varchar(255) not null, parent_id varchar(255), scope varchar(255) not null default 'internal', visibility varchar(255) not null default 'private', owner_type varchar(255), owner_id varchar(255), metadata text, created_at timestamp, updated_at timestamp)`,
+	`create table sp_attachment_links (id integer primary key autoincrement, attachment_id varchar(255) not null, record_id varchar(255) not null, record_type varchar(255) not null, collection_name varchar(255), created_at timestamp, updated_at timestamp)`,
 	`create table sp_audit_logs (id integer primary key autoincrement, entity_name varchar(255), entity_type varchar(255), entity_id varchar(255), user_id varchar(255), event varchar(255), title varchar(255), subject varchar(255), recap text, old_data text, new_data text, metadata text, ip_address varchar(255), user_agent varchar(255), request_id varchar(255), created_at timestamp, updated_at timestamp)`,
 	`create table sp_webhook_endpoints (id integer primary key autoincrement, name varchar(255) not null, url varchar(255) not null, secret varchar(255) not null, is_active boolean not null default true, created_at timestamp, updated_at timestamp)`,
 	`create table sp_webhook_subscriptions (id integer primary key autoincrement, endpoint_id varchar(255) not null, table_name varchar(255) not null, event varchar(255) not null, created_at timestamp, updated_at timestamp)`,

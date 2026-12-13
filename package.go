@@ -15,6 +15,7 @@ import (
 	"github.com/sopheak/sp-api-go/crud"
 	"github.com/sopheak/sp-api-go/events"
 	"github.com/sopheak/sp-api-go/handlers"
+	"github.com/sopheak/sp-api-go/modules/attachments"
 	"github.com/sopheak/sp-api-go/modules/audit"
 	"github.com/sopheak/sp-api-go/modules/bulk"
 	"github.com/sopheak/sp-api-go/modules/openapi"
@@ -35,6 +36,7 @@ type Registry struct {
 
 	authorizer access.Authorizer
 	principals access.PrincipalSource
+	attachment func(ctx context.Context, a attachments.RecordAccess) bool
 	superAdmin func(context.Context, access.AuthenticatedPrincipal) bool
 	builtin    bool
 
@@ -70,6 +72,14 @@ func (r *Registry) Principals(s access.PrincipalSource) { r.principals = s }
 // scoping (PHP `permissions.super_admin_callback`).
 func (r *Registry) SuperAdmin(fn func(ctx context.Context, p access.AuthenticatedPrincipal) bool) {
 	r.superAdmin = fn
+}
+
+// AttachmentRecords sets the check on the record a file is linked to (PHP
+// `attachments.access.record_authorizer`): it answers whether the actor may
+// read, link or unlink the attachments of that record. Without it the record
+// is only checked to exist (when SP_ATTACHMENTS_VALIDATE_RECORD_EXISTS is on).
+func (r *Registry) AttachmentRecords(check func(ctx context.Context, a attachments.RecordAccess) bool) {
+	r.attachment = check
 }
 
 func (r *Registry) note(err error) {
@@ -117,6 +127,7 @@ type Package struct {
 	perms     *access.PermissionService
 	cache     *querycache.Service
 	sinks     []sink
+	files     *attachments.Core
 }
 
 // New builds the package. Each configure function runs on Register.
@@ -133,6 +144,19 @@ func (p *Package) Access() *access.Gate { return p.gate }
 // Permissions returns the built-in permission service (also when the host's own
 // Authorizer is in use, so its cache can be flushed).
 func (p *Package) Permissions() *access.PermissionService { return p.perms }
+
+// Attachments returns the attachments core (nil when SP_ATTACHMENTS_ENABLED is
+// off): the same operations the HTTP functions run, for host code and MCP.
+func (p *Package) Attachments() *attachments.Core { return p.files }
+
+// CleanTempAttachments removes the expired temporary attachments of every
+// tenant; the console command of Task 11 calls it.
+func (p *Package) CleanTempAttachments(ctx context.Context, o attachments.CleanOptions) (attachments.CleanReport, error) {
+	if p.files == nil {
+		return attachments.CleanReport{}, errors.New("sp-api: the attachments module is disabled")
+	}
+	return p.files.CleanTemp(ctx, o)
+}
 
 // Records returns the record service behind the table endpoints.
 func (p *Package) Records() *crud.Service { return p.records }
@@ -166,7 +190,23 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	if err := p.registerBuiltinTables(cfg); err != nil {
 		return err
 	}
+	var attach *attachments.Trigger
+	if cfg.AttachmentsEnabled {
+		attach = &attachments.Trigger{}
+		p.registry.triggers.Register(attachments.Table, attach)
+	}
 	p.records = crud.NewService(p.registry.tables, cfg.QueryOptions(), cfg.EnableTenantID).WithTriggers(p.registry.triggers)
+	p.files = nil
+	if cfg.AttachmentsEnabled {
+		set := cfg.Attachments
+		if cfg.EnableTenantID {
+			set.TenantColumn = cfg.TenantColumn
+		}
+		p.files = attachments.NewCore(p.records, set)
+		p.files.APIPath, p.files.RPCPrefix, p.files.AppURL = "/"+cfg.Prefix, cfg.RPCPrefix, cfg.AppURL
+		p.files.RecordAuthorizer = p.registry.attachment
+		attach.Core = p.files
+	}
 
 	p.perms = access.NewPermissionService(time.Duration(cfg.PermissionsCacheTTL) * time.Second)
 	authorizer := p.registry.authorizer
@@ -276,14 +316,20 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	app.Bare(func(route *routing.Router, _ *config.Config) {
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
 		handlers.Reserved(api)
-		handlers.CRUD{
+		crudHandlers := handlers.CRUD{
 			Service: records, RPCPrefix: cfg.RPCPrefix,
 			Bulk:        &bulk.Service{Records: records, Max: cfg.BulkMax},
 			BulkEnabled: cfg.BulkOperations, BulkBodyBytes: cfg.BulkBodyBytes,
 			RPC:    &rpc.Server{Dispatcher: dispatcher, Records: records},
 			Access: gate, OwnerColumns: cfg.OwnerColumns,
 			Cache: p.cache, Debug: cfg.Debug, DocsEnabled: cfg.DocsEnabled,
-		}.Routes(api)
+		}
+		if p.files != nil {
+			server := &attachments.Server{Core: p.files}
+			crudHandlers.TableRPC = map[string]handlers.TableHook{attachments.Table: server.Hook}
+			crudHandlers.UploadLimit = server.UploadLimit()
+		}
+		crudHandlers.Routes(api)
 	})
 	return nil
 }
@@ -344,6 +390,13 @@ func (p *Package) registerBuiltinTables(cfg Config) error {
 			tenant = cfg.TenantColumn
 		}
 		tables = append(tables, webhooks.Tables(cfg.IDType, tenant)...)
+	}
+	if cfg.AttachmentsEnabled {
+		tenant := ""
+		if cfg.EnableTenantID {
+			tenant = cfg.TenantColumn
+		}
+		tables = append(tables, attachments.Tables(tenant)...)
 	}
 	for _, t := range tables {
 		if _, taken := p.registry.tables.Get(t.Name()); taken {
