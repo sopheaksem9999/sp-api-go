@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"go.laravel.com/config"
+
+	"github.com/sopheak/sp-api-go/query"
 )
 
 // Config holds the package settings, read once from the environment.
@@ -16,6 +18,11 @@ type Config struct {
 	DefaultPerPage int    // SP_API_DEFAULT_PER_PAGE
 	PerPageMax     int    // SP_API_PER_PAGE_MAX
 	BulkMax        int    // SP_API_BULK_MAX
+	LimitMax       int    // SP_API_LIMIT_MAX (PHP record.limit_max)
+
+	SkipTotalDefault bool // SP_PAGINATION_SKIP_TOTAL
+	CursorComposite  bool // SP_PAGINATION_CURSOR_COMPOSITE: c1. tokens when paging off the key
+	CursorBoundary   bool // SP_PAGINATION_CURSOR_BOUNDARY: compute last_cursor
 
 	AttachmentsEnabled bool // SP_ATTACHMENTS_ENABLED
 	MCPAttachments     bool // SP_MCP_ATTACHMENTS
@@ -31,8 +38,25 @@ func ReadConfig(env *config.Env) Config {
 		DefaultPerPage:     env.Int("SP_API_DEFAULT_PER_PAGE", 25),
 		PerPageMax:         env.Int("SP_API_PER_PAGE_MAX", 10000),
 		BulkMax:            env.Int("SP_API_BULK_MAX", 1000),
+		LimitMax:           env.Int("SP_API_LIMIT_MAX", 10000),
+		SkipTotalDefault:   env.Bool("SP_PAGINATION_SKIP_TOTAL", false),
+		CursorComposite:    env.Bool("SP_PAGINATION_CURSOR_COMPOSITE", true),
+		CursorBoundary:     env.Bool("SP_PAGINATION_CURSOR_BOUNDARY", true),
 		AttachmentsEnabled: env.Bool("SP_ATTACHMENTS_ENABLED", true),
 		MCPAttachments:     env.Bool("SP_MCP_ATTACHMENTS", false),
+	}
+}
+
+// QueryOptions are the pagination settings the list endpoints pass to package
+// query.
+func (c Config) QueryOptions() query.Options {
+	return query.Options{
+		DefaultPerPage:   c.DefaultPerPage,
+		PerPageMax:       c.PerPageMax,
+		LimitMax:         c.LimitMax,
+		SkipTotalDefault: c.SkipTotalDefault,
+		Composite:        c.CursorComposite,
+		Boundary:         c.CursorBoundary,
 	}
 }
 
@@ -46,6 +70,8 @@ func (c Config) Validate() error {
 		return fmt.Errorf("sp-api: SP_API_RPC_PREFIX must not be empty")
 	case c.DefaultPerPage < 1 || c.DefaultPerPage > c.PerPageMax:
 		return fmt.Errorf("sp-api: SP_API_DEFAULT_PER_PAGE must be between 1 and SP_API_PER_PAGE_MAX")
+	case c.LimitMax < 1:
+		return fmt.Errorf("sp-api: SP_API_LIMIT_MAX must be at least 1")
 	case c.BulkMax < 1:
 		return fmt.Errorf("sp-api: SP_API_BULK_MAX must be at least 1")
 	case c.MCPAttachments && !c.AttachmentsEnabled:

@@ -2,16 +2,49 @@
 package testapp
 
 import (
+	"os"
 	"testing"
 
 	"go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
 	spapi "github.com/sopheak/sp-api-go"
 )
 
-// New returns a test client over an app with sp-api-go installed.
+// PGURLEnv names the environment variable that points the dual-database tests
+// at a PostgreSQL server. Unset, those tests skip.
+const PGURLEnv = "SP_API_TEST_PG_URL"
+
+// New returns a test client over an app with sp-api-go installed and a fresh
+// in-memory SQLite database per client.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
-	return laraveltest.New(t, laravel.Options{Packages: []laravel.Package{spapi.New()}}, with...)
+	return build(t, "sqlite::memory:", with)
+}
+
+// NewPostgres is New over the PostgreSQL server in SP_API_TEST_PG_URL, or skips
+// the test when it is unset. Each client runs in a rolled-back transaction.
+func NewPostgres(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	url := os.Getenv(PGURLEnv)
+	if url == "" {
+		t.Skipf("%s is not set", PGURLEnv)
+	}
+	return build(t, url, with)
+}
+
+func build(t testing.TB, databaseURL string, with []laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+	cfg := laraveltest.Config()
+	cfg.Database.URL = databaseURL
+	options := laravel.Options{
+		Config:   cfg,
+		Drivers:  []db.Driver{postgres.Driver, mysql.Driver, sqlite.Driver},
+		Packages: []laravel.Package{spapi.New()},
+	}
+	return laraveltest.New(t, options, append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)...)
 }

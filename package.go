@@ -9,11 +9,23 @@ import (
 	"go.laravel.com/routing"
 
 	"github.com/sopheak/sp-api-go/handlers"
+	"github.com/sopheak/sp-api-go/schema"
 )
 
 // Registry is the host's extension point (tables, triggers, hooks). Later tasks
 // add to it.
-type Registry struct{}
+type Registry struct {
+	tables *schema.TableRegistry
+	err    error
+}
+
+// RegisterTable exposes a table through the API. A duplicate or nameless table
+// stops startup: Register returns the error.
+func (r *Registry) RegisterTable(t *schema.TableSchema) {
+	if err := r.tables.RegisterTable(t); err != nil && r.err == nil {
+		r.err = err
+	}
+}
 
 // Package implements laravel.Package.
 type Package struct {
@@ -30,6 +42,9 @@ func New(configure ...func(*Registry)) *Package {
 // Config returns the settings read at Register.
 func (p *Package) Config() Config { return p.cfg }
 
+// Tables returns the tables registered by the host at Register.
+func (p *Package) Tables() *schema.TableRegistry { return p.registry.tables }
+
 // From returns the package registered on the running application.
 func From(ctx context.Context) *Package { return laravel.ServicesOf[*Package](ctx) }
 
@@ -45,9 +60,12 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return err
 	}
 	p.cfg = cfg
-	p.registry = Registry{}
+	p.registry = Registry{tables: schema.NewRegistry()}
 	for _, fn := range p.configure {
 		fn(&p.registry)
+	}
+	if p.registry.err != nil {
+		return p.registry.err
 	}
 
 	prefix := "/" + cfg.Prefix
