@@ -2,8 +2,10 @@ package access_test
 
 import (
 	"context"
+	"crypto/rand"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	"go.laravel.com"
@@ -28,7 +30,6 @@ import (
 const (
 	tenantA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	tenantB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-	role    = "spapi_rls_app"
 )
 
 func notesTable() *schema.TableSchema {
@@ -37,13 +38,13 @@ func notesTable() *schema.TableSchema {
 		TenantColumn("tenant_id").Required("body")
 }
 
-func withUser(t *testing.T, raw, user string) string {
+func withUser(t *testing.T, raw, user, password string) string {
 	t.Helper()
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal("SP_API_TEST_PG_URL is not a URL")
 	}
-	u.User = url.User(user)
+	u.User = url.UserPassword(user, password)
 	return u.String()
 }
 
@@ -77,10 +78,22 @@ func TestRLSNeverLeaksTheTenantOfAReusedPooledConnection(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
+	// The live CI server requires SCRAM on TCP connections. Use an ephemeral
+	// login so the test never depends on a preconfigured role or password.
+	role := "spapi_rls_app_" + strings.ToLower(rand.Text())
+	password := rand.Text()
+	if _, err := admin.Exec(ctx, "create role "+role+" login nosuperuser nobypassrls password '"+password+"'"); err != nil {
+		t.Fatal("could not provision the temporary PostgreSQL RLS test login")
+	}
+	defer func() {
+		if _, err := admin.Exec(ctx, "drop role "+role); err != nil {
+			t.Errorf("drop PostgreSQL RLS test role: %v", err)
+		}
+	}()
+
 	exec("drop table if exists rls_notes")
 	exec(`create table rls_notes (id uuid primary key, tenant_id uuid not null, body text not null)`)
-	t.Cleanup(func() { _, _ = admin.Exec(ctx, "drop table if exists rls_notes") })
-	exec("do $$ begin if not exists (select 1 from pg_roles where rolname = '" + role + "') then create role " + role + " login nosuperuser nobypassrls; end if; end $$")
+	defer func() { _, _ = admin.Exec(ctx, "drop table if exists rls_notes") }()
 	exec("grant select, insert, update, delete on rls_notes to " + role)
 
 	statements, err := access.EnableRLSStatements("rls_notes", "tenant_id", access.RLSCastFor("uuid"))
@@ -93,7 +106,7 @@ func TestRLSNeverLeaksTheTenantOfAReusedPooledConnection(t *testing.T) {
 	exec("insert into rls_notes values ('11111111-1111-4111-8111-111111111111', '" + tenantA + "', 'a-secret'), ('22222222-2222-4222-8222-222222222222', '" + tenantB + "', 'b-secret')")
 
 	// The service as the non-owner, on ONE connection.
-	app := open(t, withUser(t, adminURL, role), 1)
+	app := open(t, withUser(t, adminURL, role, password), 1)
 	defer app.Close()
 	actx := app.Context(ctx)
 	conn := db.From(actx)
