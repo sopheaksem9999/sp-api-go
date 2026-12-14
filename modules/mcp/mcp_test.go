@@ -73,10 +73,13 @@ func newApp(t *testing.T, env map[string]string, perms map[string][]string) *lar
 	}, laraveltest.Env(vars))
 	testapp.CreateTables(t, c)
 	ctx := c.Context()
-	if _, err := db.From(ctx).Exec(ctx, `create table invoices (id integer primary key autoincrement, number text not null, token text, created_at timestamp, updated_at timestamp)`); err != nil {
-		if _, err2 := db.From(ctx).Exec(ctx, `create table invoices (id bigserial primary key, number text not null, token text, created_at timestamp, updated_at timestamp)`); err2 != nil {
-			t.Fatal(err, err2)
-		}
+	conn := db.From(ctx)
+	id := "integer primary key autoincrement"
+	if conn.Dialect() == db.Postgres {
+		id = "bigserial primary key"
+	}
+	if _, err := conn.Exec(ctx, "create table invoices (id "+id+", number text not null, token text, created_at timestamp, updated_at timestamp)"); err != nil {
+		t.Fatal(err)
 	}
 	if vars["SP_LARAVEL_API_AUDIT_LOG_ENABLED"] == "true" {
 		testapp.CreateAuditTable(t, c, false)
@@ -733,20 +736,26 @@ func TestReadPlanStdioAndSchemaDiscovery(t *testing.T) {
 		"SP_API_MCP_TOKEN":           strongToken,
 	}
 	input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sp_api_run_plan","arguments":{"version":1,"steps":[{"id":"tag","tool":"list_tags","arguments":{"queryParams":{}}}],"output":{"step":"tag","op":"count"}}}}` + "\n"
-	c := stdioApp(t, input, env)
-	out := c.Command("sp-api:mcp --principal 5").AssertSuccessful()
-	var result rpcResponse
-	if err := json.Unmarshal([]byte(out.Stdout), &result); err != nil {
-		t.Fatal(err)
-	}
-	if got := structured(t, &result)["value"]; got != float64(0) {
-		t.Fatalf("got %v", got)
-	}
-	schema := stdioApp(t, input, env).Command("sp-api:mcp --schema-only").AssertSuccessful()
-	if err := json.Unmarshal([]byte(schema.Stdout), &result); err != nil {
-		t.Fatal(err)
-	}
-	wantCode(t, &result, -32601)
+	t.Run("data", func(t *testing.T) {
+		out := stdioApp(t, input, env).Command("sp-api:mcp --principal 5").AssertSuccessful()
+		var result rpcResponse
+		if err := json.Unmarshal([]byte(out.Stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		if got := structured(t, &result)["value"]; got != float64(0) {
+			t.Fatalf("got %v", got)
+		}
+	})
+	// Each subtest rolls back its fixture transaction before the next one
+	// attempts to create the same tables on the shared PostgreSQL database.
+	t.Run("schema only", func(t *testing.T) {
+		out := stdioApp(t, input, env).Command("sp-api:mcp --schema-only").AssertSuccessful()
+		var result rpcResponse
+		if err := json.Unmarshal([]byte(out.Stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		wantCode(t, &result, -32601)
+	})
 }
 
 func TestReadPlanBatchRateChargesTwoReads(t *testing.T) {
@@ -834,12 +843,13 @@ func TestReadPlanProtocolBenchmark(t *testing.T) {
 	}
 }
 
-func TestConcurrentReadPlansKeepTheirTenants(t *testing.T) {
+func TestReadPlansKeepTheirTenants(t *testing.T) {
 	app := newApp(t, map[string]string{
 		"SP_ENABLE_TENANT_ID": "true", "SP_MCP_READ_PLAN_ENABLED": "true",
 		"SP_MCP_READ_PLAN_ALLOWLIST": "list_notes,read_notes",
 	}, nil)
 	ctx := app.Context()
+	postgresFixture := db.From(ctx).Dialect() == db.Postgres
 	if _, err := db.From(ctx).Exec(ctx, `insert into notes (tenant_id,body) values (1,'mine'),(2,'theirs')`); err != nil {
 		t.Fatal(err)
 	}
@@ -849,7 +859,11 @@ func TestConcurrentReadPlansKeepTheirTenants(t *testing.T) {
 	for tenant, want := range map[string]string{"1": "mine", "2": "theirs"} {
 		c := as(app, tenant).WithHeader("X-Tenant-ID", tenant)
 		t.Run(tenant, func(t *testing.T) {
-			t.Parallel()
+			// RefreshDatabase holds one transaction for this app. PostgreSQL
+			// reads open savepoints on it, which independent requests cannot share.
+			if !postgresFixture {
+				t.Parallel()
+			}
 			for range 3 {
 				got := structured(t, call(t, c, "sp_api_run_plan", plan))["value"]
 				if got != want {
