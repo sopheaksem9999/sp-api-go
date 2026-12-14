@@ -130,6 +130,9 @@ type generateTables struct {
 }
 
 func (*generateTables) Name() string { return "sp-api:generate-tables" }
+func (*generateTables) Aliases() []string {
+	return []string{"sp-laravel-api:generate-tables", "sp-api:generate-all-configs", "sp-laravel-api:generate-all-configs", "sp-api:generate-record-tables-from-db", "sp-laravel-api:generate-record-tables-from-db"}
+}
 func (*generateTables) Description() string {
 	return "Generate table definitions (Go source) from the database tables that are not registered"
 }

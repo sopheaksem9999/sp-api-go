@@ -32,7 +32,8 @@ type setup struct {
 	force bool
 }
 
-func (*setup) Name() string { return "sp-api:setup" }
+func (*setup) Name() string      { return "sp-api:setup" }
+func (*setup) Aliases() []string { return []string{"sp-laravel-api:setup"} }
 func (*setup) Description() string {
 	return "Explain how to set the package up (nothing is published)"
 }
@@ -82,6 +83,7 @@ type validate struct {
 }
 
 func (*validate) Name() string        { return "sp-api:validate" }
+func (*validate) Aliases() []string   { return []string{"sp-laravel-api:validate"} }
 func (*validate) Description() string { return "Validate the package setup" }
 func (v *validate) Flags(f *flag.FlagSet) {
 	f.BoolVar(&v.fix, "fix", false, "Accepted for PHP parity; nothing is changed")
@@ -310,7 +312,8 @@ type listTables struct {
 	source string
 }
 
-func (*listTables) Name() string { return "sp-api:list-tables" }
+func (*listTables) Name() string      { return "sp-api:list-tables" }
+func (*listTables) Aliases() []string { return []string{"sp-laravel-api:list-tables"} }
 func (*listTables) Description() string {
 	return "List the tables registered with the package"
 }
@@ -389,7 +392,8 @@ type cacheStatus struct {
 	tenant string
 }
 
-func (*cacheStatus) Name() string { return "sp-api:cache:status" }
+func (*cacheStatus) Name() string      { return "sp-api:cache:status" }
+func (*cacheStatus) Aliases() []string { return []string{"sp-laravel-api:cache:status"} }
 func (*cacheStatus) Description() string {
 	return "Show the cache namespace versions of the records API"
 }

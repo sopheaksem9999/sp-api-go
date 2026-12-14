@@ -14,6 +14,8 @@
 - Cutover (Task 11): the PHP-named migrations (`migrations.All`, guarded so they change nothing on a PHP-migrated database), the `sp-api:*` commands and the daily cleanup schedule.
 - PHP parity batches (SPAPI-116): `aggregate=` and `group_by=` on lists, `async=1` / `X-Async-Process` bulk (202), PHP response casts for dates, booleans, integers and decimals, `sp_attachments` reads carrying `url`, `download_url` and `preview_url`, relation filters and nested writes scoped by `viewOwn`, opt-in `SP_PERMISSION_TENANT_SCOPED` and `SP_PERMISSIONS_MODEL_TYPE`, WebP resize, `AWS_*` fallback for S3 multipart.
 
+- Every command also answers to its PHP name `sp-laravel-api:*`, and `sp-api:generate-tables` to PHP's `generate-all-configs` and `generate-record-tables-from-db` names (SPAPI-156).
+
 ### Changed
 
 - Hidden columns in filters, sort, select and `group_by` are ignored like PHP; only `aggregate` and `cursor_column` on a hidden column answer `422`.

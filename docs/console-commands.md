@@ -12,7 +12,7 @@ keywords:
 
 # Console Commands
 
-The package registers these commands. The PHP package uses the prefix `sp-laravel-api:`; here it is `sp-api:`. Output names settings, tables and counts, never environment values, connection strings or tokens.
+The package registers these commands. Each is also registered under its PHP name `sp-laravel-api:*` with the same flags, output and exit codes, so existing runbooks and cron entries keep working (see [Aliases](#aliases)). Output names settings, tables and counts, never environment values, connection strings or tokens.
 
 Examples use `go run .` as the console entry point; use whatever starts your application's console.
 
@@ -31,6 +31,25 @@ Examples use `go run .` as the console entry point; use whatever starts your app
 | `sp-api:cache:status [table] [--tenant ID]` | Shows query cache namespace versions, plus the tenant you pass |
 | `sp-api:enable-pgsql-rls [--dry-run] [--table T]` | Enables Postgres row level security policies (refuses other databases) |
 | `sp-api:mcp [--principal ID] [--tenant ID] [--schema-only]` | Runs the MCP server over stdio |
+
+## Aliases
+
+| Command | Also answers to |
+| --- | --- |
+| `sp-api:setup` | `sp-laravel-api:setup` |
+| `sp-api:validate` | `sp-laravel-api:validate` |
+| `sp-api:list-tables` | `sp-laravel-api:list-tables` |
+| `sp-api:generate-tables` | `sp-laravel-api:generate-tables`, `sp-api:generate-all-configs`, `sp-laravel-api:generate-all-configs`, `sp-api:generate-record-tables-from-db`, `sp-laravel-api:generate-record-tables-from-db` |
+| `sp-api:export-openapi` | `sp-laravel-api:export-openapi` |
+| `sp-api:export-bruno` | `sp-laravel-api:export-bruno` |
+| `sp-api:export-postman` | `sp-laravel-api:export-postman` |
+| `sp-api:clean-audit-logs` | `sp-laravel-api:clean-audit-logs` |
+| `sp-api:clean-temp-attachments` | `sp-laravel-api:clean-temp-attachments` |
+| `sp-api:enable-pgsql-rls` | `sp-laravel-api:enable-pgsql-rls` |
+| `sp-api:cache:status` | `sp-laravel-api:cache:status` |
+| `sp-api:mcp` | `sp-laravel-api:mcp` |
+
+`sp-api:clean-webhook-deliveries` has no alias: the PHP package has no such command.
 
 ## Validate
 

@@ -126,7 +126,8 @@ func (l *logCleanup) run(ctx context.Context, c *console.Console) error {
 
 type cleanAuditLogs struct{ logCleanup }
 
-func (*cleanAuditLogs) Name() string { return "sp-api:clean-audit-logs" }
+func (*cleanAuditLogs) Name() string      { return "sp-api:clean-audit-logs" }
+func (*cleanAuditLogs) Aliases() []string { return []string{"sp-laravel-api:clean-audit-logs"} }
 func (*cleanAuditLogs) Description() string {
 	return "Clean old audit logs based on the retention setting"
 }
@@ -184,6 +185,9 @@ type cleanTempAttachments struct {
 }
 
 func (*cleanTempAttachments) Name() string { return "sp-api:clean-temp-attachments" }
+func (*cleanTempAttachments) Aliases() []string {
+	return []string{"sp-laravel-api:clean-temp-attachments"}
+}
 func (*cleanTempAttachments) Description() string {
 	return "Clean old temporary attachments based on the retention setting"
 }

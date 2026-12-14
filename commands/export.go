@@ -52,7 +52,8 @@ type exportOpenAPI struct {
 	pretty         bool
 }
 
-func (*exportOpenAPI) Name() string { return "sp-api:export-openapi" }
+func (*exportOpenAPI) Name() string      { return "sp-api:export-openapi" }
+func (*exportOpenAPI) Aliases() []string { return []string{"sp-laravel-api:export-openapi"} }
 func (*exportOpenAPI) Description() string {
 	return "Export the OpenAPI 3.0.3 specification generated from the registered tables"
 }
@@ -219,7 +220,8 @@ func (x *exportCmd) path() string {
 
 type exportBruno struct{ exportCmd }
 
-func (*exportBruno) Name() string { return "sp-api:export-bruno" }
+func (*exportBruno) Name() string      { return "sp-api:export-bruno" }
+func (*exportBruno) Aliases() []string { return []string{"sp-laravel-api:export-bruno"} }
 func (*exportBruno) Description() string {
 	return "Export the OpenAPI spec to a Bruno collection folder with sub-folders for each table"
 }
@@ -272,7 +274,8 @@ func (x *exportBruno) Run(_ context.Context, c *console.Console) error {
 
 type exportPostman struct{ exportCmd }
 
-func (*exportPostman) Name() string { return "sp-api:export-postman" }
+func (*exportPostman) Name() string      { return "sp-api:export-postman" }
+func (*exportPostman) Aliases() []string { return []string{"sp-laravel-api:export-postman"} }
 func (*exportPostman) Description() string {
 	return "Export the OpenAPI spec to a Postman v2.1 collection file"
 }

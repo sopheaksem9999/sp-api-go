@@ -72,6 +72,60 @@ func TestEveryCommandIsRegistered(t *testing.T) {
 	c.Command("sp-api:nope").AssertFailed()
 }
 
+// phpAliases are the PHP command names every command also answers to.
+var phpAliases = map[string][]string{
+	"sp-api:setup":                  {"sp-laravel-api:setup"},
+	"sp-api:validate":               {"sp-laravel-api:validate"},
+	"sp-api:list-tables":            {"sp-laravel-api:list-tables"},
+	"sp-api:generate-tables":        {"sp-laravel-api:generate-tables", "sp-laravel-api:generate-all-configs", "sp-api:generate-all-configs", "sp-laravel-api:generate-record-tables-from-db", "sp-api:generate-record-tables-from-db"},
+	"sp-api:export-openapi":         {"sp-laravel-api:export-openapi"},
+	"sp-api:export-bruno":           {"sp-laravel-api:export-bruno"},
+	"sp-api:export-postman":         {"sp-laravel-api:export-postman"},
+	"sp-api:clean-audit-logs":       {"sp-laravel-api:clean-audit-logs"},
+	"sp-api:clean-temp-attachments": {"sp-laravel-api:clean-temp-attachments"},
+	"sp-api:enable-pgsql-rls":       {"sp-laravel-api:enable-pgsql-rls"},
+	"sp-api:cache:status":           {"sp-laravel-api:cache:status"},
+	"sp-api:mcp":                    {"sp-laravel-api:mcp"},
+}
+
+func TestEveryCommandAnswersToItsPHPNames(t *testing.T) {
+	c := newApp(t, nil)
+	for name, aliases := range phpAliases {
+		for _, alias := range aliases {
+			if r := c.Command(alias + " --help"); r.Code != 0 {
+				t.Errorf("%s (alias of %s) is not registered: %s", alias, name, r.Stderr)
+			}
+		}
+	}
+}
+
+func TestAnAliasRunsLikeItsCommand(t *testing.T) {
+	c := newApp(t, nil)
+	out := filepath.Join(t.TempDir(), "spec.json")
+	for _, tc := range []struct{ name, args string }{
+		{"sp-api:setup", ""},
+		{"sp-api:validate", ""},
+		{"sp-api:list-tables", ""},
+		{"sp-api:generate-tables", ""},
+		{"sp-api:generate-tables", "--table nothing"},
+		{"sp-api:cache:status", ""},
+		{"sp-api:enable-pgsql-rls", "--dry-run"},
+		{"sp-api:export-openapi", "--output " + out},
+		{"sp-api:export-bruno", "--dry-run --output " + filepath.Join(t.TempDir(), "b")},
+		{"sp-api:export-postman", "--dry-run --output " + filepath.Join(t.TempDir(), "p.json")},
+		{"sp-api:clean-audit-logs", "--dry-run"},
+		{"sp-api:clean-temp-attachments", ""},
+	} {
+		want := c.Command(strings.TrimSpace(tc.name + " " + tc.args))
+		for _, alias := range phpAliases[tc.name] {
+			got := c.Command(strings.TrimSpace(alias + " " + tc.args))
+			if got.Code != want.Code || got.Stdout != want.Stdout || got.Stderr != want.Stderr {
+				t.Errorf("%s differs from %s %s:\ncode %d vs %d\n%q\n%q\n%q\n%q", alias, tc.name, tc.args, got.Code, want.Code, got.Stdout, want.Stdout, got.Stderr, want.Stderr)
+			}
+		}
+	}
+}
+
 func TestSetupExplainsAndNeverPrintsValues(t *testing.T) {
 	c := newApp(t, map[string]string{"APP_KEY": "base64:SECRETSECRETSECRET"})
 	r := c.Command("sp-api:setup").AssertSuccessful()

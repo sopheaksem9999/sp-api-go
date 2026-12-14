@@ -38,6 +38,9 @@ type Command struct {
 }
 
 func (*Command) Name() string { return "sp-api:mcp" }
+
+// Aliases is the PHP name of the command.
+func (*Command) Aliases() []string { return []string{"sp-laravel-api:mcp"} }
 func (*Command) Description() string {
 	return "Serve the MCP protocol over stdio (one JSON-RPC message per line)"
 }

@@ -61,7 +61,8 @@ type enableRLS struct {
 	tables repeated
 }
 
-func (*enableRLS) Name() string { return "sp-api:enable-pgsql-rls" }
+func (*enableRLS) Name() string      { return "sp-api:enable-pgsql-rls" }
+func (*enableRLS) Aliases() []string { return []string{"sp-laravel-api:enable-pgsql-rls"} }
 func (*enableRLS) Description() string {
 	return "Enable PostgreSQL Row-Level Security on tenant-scoped tables"
 }
