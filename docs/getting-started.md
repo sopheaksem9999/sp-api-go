@@ -67,6 +67,26 @@ func Options() laravel.Options {
 
 `Register` reads configuration only. A duplicate table, an invalid setting or a weak MCP token stops startup with an error that names the setting, never its value.
 
+## Folder layout
+
+Keep one file per table and one generated file that registers them all:
+
+```text
+tables/
+  customers_table.go   func RegisterCustomers(r *spapi.Registry)
+  register_all.go      func RegisterAll(r *spapi.Registry)  // generated, do not edit
+main.go                spapi.New(tables.RegisterAll)
+```
+
+Create the files with the console instead of by hand:
+
+```bash
+go run . sp-api:make-table customers --tenant --soft-deletes   # a stub for a new table
+go run . sp-api:generate-tables --dir tables                    # one file per existing database table
+```
+
+Both refresh `tables/register_all.go`. See [Console commands](./console-commands#scaffolding-tables).
+
 ## Set up and validate
 
 ```bash

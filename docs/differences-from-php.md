@@ -73,7 +73,7 @@ These were checked against PHP and left alone even where a different choice was 
 
 ## Not ported
 
-- Commands: the `make:*` generators (`MakeRecordTable`, `MakeMcpClass`), `boost`, `agent` setup, `SyncRecordColumns` and `MigrateFromLegacy`.
+- Commands: the `make-mcp-*` generators, `boost`, `agent` setup, `SyncRecordColumns` and `MigrateFromLegacy`.
 - Relations: `hasManyThrough` and morph relations. Pivot tables are not served over CRUD.
 - Query: the MySQL `MATCH ... AGAINST` branch for FULLTEXT indexes (it falls back to `LIKE`).
 - MCP: tools for RPC functions, and use of the query cache for MCP reads.

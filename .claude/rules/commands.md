@@ -21,4 +21,4 @@ SP_CONTRACT_URL=http://127.0.0.1:8080/api SP_CONTRACT_TOKEN=any pnpm test:contra
 
 MCP vectors: `go test ./modules/mcp/... -run TestMcpAttachmentVectors`.
 
-Console (all prefixed `sp-api:`): `setup`, `validate`, `list-tables`, `generate-tables`, `cache:status`, `enable-pgsql-rls`, `export-openapi`, `export-bruno`, `export-postman`, `mcp`, `clean-audit-logs`, `clean-temp-attachments`, `clean-webhook-deliveries`.
+Console (all prefixed `sp-api:`): `setup`, `validate`, `list-tables`, `make-table`, `generate-tables`, `cache:status`, `enable-pgsql-rls`, `export-openapi`, `export-bruno`, `export-postman`, `mcp`, `clean-audit-logs`, `clean-temp-attachments`, `clean-webhook-deliveries`.

@@ -28,7 +28,7 @@ This guide documents the development checkout. It targets Go 1.27+ and `go.larav
 | Filters and includes | PostgREST-style operators | Same |
 | Pagination | Offset and cursor | Cursor only (`page` is `422`) |
 | Tenancy | `X-Tenant-ID` | Same |
-| Console prefix | `sp-laravel-api:` | `sp-api:` |
+| Console prefix | `sp-laravel-api:` | `sp-api:` (the `sp-laravel-api:` names still work as aliases) |
 | Environment keys | `SP_LARAVEL_API_*` | Mix of `SP_API_*`, `SP_*` and the PHP names, kept where PHP has them |
 | Module switches | Config flags | Environment variables, no build tags |
 | Database | Eloquent / database | The application's `db` connection (SQLite, PostgreSQL, MySQL/MariaDB) |

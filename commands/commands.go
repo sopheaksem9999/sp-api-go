@@ -1,5 +1,5 @@
 // Package commands holds the console commands of the package: `sp-api:setup`,
-// `validate`, `list-tables`, `generate-tables`, `cache:status`,
+// `validate`, `list-tables`, `make-table`, `generate-tables`, `cache:status`,
 // `enable-pgsql-rls`, `export-openapi`, `export-bruno`, `export-postman` and the
 // three cleanups (`clean-audit-logs`, `clean-temp-attachments`,
 // `clean-webhook-deliveries`). They port the PHP package's
@@ -65,7 +65,7 @@ type Env struct {
 // All returns the commands, ready for app.Commands.
 func All(e *Env) []laravel.Command {
 	return []laravel.Command{
-		&setup{env: e}, &validate{env: e}, &listTables{env: e}, &generateTables{env: e}, &cacheStatus{env: e},
+		&setup{env: e}, &validate{env: e}, &listTables{env: e}, &generateTables{env: e}, &makeTable{env: e}, &cacheStatus{env: e},
 		&enableRLS{env: e}, &exportOpenAPI{env: e}, &exportBruno{exportCmd{env: e, format: "Bruno", defaultOutput: "api-client/bruno"}},
 		&exportPostman{exportCmd{env: e, format: "Postman", defaultOutput: "api-client/postman/collection.json"}},
 		newCleanAuditLogs(e), &cleanTempAttachments{env: e}, newCleanWebhookDeliveries(e),

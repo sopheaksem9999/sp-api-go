@@ -16,6 +16,8 @@
 
 - Every command also answers to its PHP name `sp-laravel-api:*`, and `sp-api:generate-tables` to PHP's `generate-all-configs` and `generate-record-tables-from-db` names (SPAPI-156).
 
+- `sp-api:make-table` (PHP `sp-api:record`, with its aliases) writes a table stub `tables/NAME_table.go`; `sp-api:generate-tables --dir` writes one file per table; both write or refresh a generated `register_all.go` with `RegisterAll` (opt out with `--no-register-all`); `sp-api:setup` prints the recommended layout (SPAPI-154).
+
 ### Changed
 
 - Hidden columns in filters, sort, select and `group_by` are ignored like PHP; only `aggregate` and `cursor_column` on a hidden column answer `422`.
