@@ -1,0 +1,108 @@
+---
+title: "Getting Started"
+description: "Requirements, install, package registration and the first table for sp-api-go."
+keywords:
+  - install
+  - go get
+  - package registration
+  - table schema
+  - setup
+---
+
+# Getting Started
+
+## Requirements
+
+- Go 1.27 or newer
+- `go.laravel.com v0.3.0` (beta)
+- A database driver registered in your Laravel for Go application: SQLite, PostgreSQL or MySQL/MariaDB
+
+## Install
+
+Add the module to your application:
+
+```bash
+go get github.com/sopheak/sp-api-go
+```
+
+Until a release is tagged, point your application at a local checkout:
+
+```go
+// go.mod of the host application
+require github.com/sopheak/sp-api-go v0.0.0
+
+replace github.com/sopheak/sp-api-go => ../sp-api-go
+```
+
+There are no build tags or feature flags. Every module is compiled in and switched by an environment variable (see [Modules](./modules)). The package uses the application's database connection.
+
+## Register the package
+
+Define a table in code and list the package in your application's options:
+
+```go
+import (
+    spapi "github.com/sopheak/sp-api-go"
+    "github.com/sopheak/sp-api-go/schema"
+    laravel "go.laravel.com"
+)
+
+func Options() laravel.Options {
+    return laravel.Options{
+        Packages: []laravel.Package{
+            spapi.New(func(r *spapi.Registry) {
+                r.RegisterTable(
+                    schema.NewTable("customers").
+                        Column("name", schema.TypeText).
+                        Column("total", schema.TypeNumber).
+                        Searchable("name").
+                        SoftDeletes(true),
+                )
+            }),
+        },
+        // ...
+    }
+}
+```
+
+`Register` reads configuration only. A duplicate table, an invalid setting or a weak MCP token stops startup with an error that names the setting, never its value.
+
+## Set up and validate
+
+```bash
+go run . sp-api:setup      # explains the environment keys and next steps
+go run . migrate
+go run . sp-api:validate   # checks configuration, database and tables
+```
+
+Replace `go run .` with however you start your application's console. `sp-api:setup` publishes nothing: configuration comes from the environment and migrations come from the package. On a database the PHP package already migrated, `migrate` changes nothing.
+
+Audit, webhooks, async bulk and queued broadcasts are queue jobs. Run `queue:work`, or set `QUEUE_CONNECTION=sync` in development.
+
+## Make a first request
+
+For a registered table the package serves the same routes as the PHP package, under your API prefix (`SP_API_PREFIX`, default `api/v1`). Authentication is yours: supply the caller with `Registry.Principals` or mark a table `Public()`.
+
+```bash
+curl "https://api.example.com/api/v1/customers?order=desc&per_page=15" \
+  -H "Authorization: Bearer <token>" \
+  -H "X-Tenant-ID: tenant-123"
+```
+
+```json
+{
+  "success": true,
+  "error_code": 0,
+  "data": [{ "id": 101, "name": "Acme Corp" }],
+  "meta": { "cursor": null, "next_cursor": null, "total": 1, "direction": "desc" }
+}
+```
+
+Pagination is cursor only. Sending `page` is rejected with `422` and `error_code` `10004`.
+
+## Related Docs
+
+- [Tables and schema](./tables-and-schema)
+- [Configuration](./configuration)
+- [Error responses](/guide/api-errors-rate-security)
+- [Pagination module](/guide/module-pagination)
