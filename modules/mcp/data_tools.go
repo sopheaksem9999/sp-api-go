@@ -161,6 +161,9 @@ func (s *Server) tools(schemaOnly bool, scopes *Principal) []tool {
 	if !schemaOnly {
 		all = append(all, s.dataTools()...)
 		all = append(all, s.attachmentTools()...)
+		if names := s.planTools(); len(names) != 0 {
+			all = append(all, planDefinition(names, s.Settings.ReadPlan))
+		}
 	}
 	out := all[:0:0]
 	for _, t := range all {
@@ -226,6 +229,17 @@ func (s *Server) readResource(uri string, c caller) (any, error) {
 // pipeline: the same decision, tenant scoping, hidden columns, triggers and
 // after-commit effects.
 func (s *Server) callDataTool(ctx context.Context, c caller, name string, args map[string]any) (*toolResult, error) {
+	return s.callRecordTool(ctx, c, name, args, false)
+}
+
+func (s *Server) callRecordTool(ctx context.Context, c caller, name string, args map[string]any, bounded bool) (*toolResult, error) {
+	fail := func(err error) (*toolResult, error) {
+		if bounded {
+			return nil, err
+		}
+		return s.failed(ctx, err)
+	}
+
 	word, table, ok := strings.Cut(name, "_")
 	if !ok {
 		return nil, errNoTool
@@ -252,7 +266,7 @@ func (s *Server) callDataTool(ctx context.Context, c caller, name string, args m
 		return nil, errForbidden
 	}
 	action := map[string]access.Action{"list": access.View, "read": access.View, "create": access.Create, "update": access.Update, "delete": access.Delete}[word]
-	if err := s.decide(ctx, t, action); err != nil {
+	if err := s.decideRecord(ctx, t, action, bounded); err != nil {
 		return nil, err
 	}
 
@@ -286,7 +300,7 @@ func (s *Server) callDataTool(ctx context.Context, c caller, name string, args m
 	c.tenant = tenant
 	caller, err := s.crudCaller(ctx, c, t)
 	if err != nil {
-		return s.failed(ctx, err)
+		return fail(err)
 	}
 
 	var id string
@@ -300,10 +314,12 @@ func (s *Server) callDataTool(ctx context.Context, c caller, name string, args m
 	meta := map[string]any{}
 	switch word {
 	case "list":
-		s.capPaging(values)
+		if !bounded {
+			s.capPaging(values)
+		}
 		page, err := s.Records.List(ctx, t, caller, values)
 		if err != nil {
-			return s.failed(ctx, err)
+			return fail(err)
 		}
 		data = page.Rows
 		if data == nil {
@@ -315,25 +331,25 @@ func (s *Server) callDataTool(ctx context.Context, c caller, name string, args m
 	case "read":
 		row, err := s.Records.Show(ctx, t, caller, id, values)
 		if err != nil {
-			return s.failed(ctx, err)
+			return fail(err)
 		}
 		data = row
 	case "create":
 		row, err := s.Records.Create(ctx, t, caller, payload)
 		if err != nil {
-			return s.failed(ctx, err)
+			return fail(err)
 		}
 		data = row
 	case "update":
 		row, err := s.Records.Update(ctx, t, caller, id, payload, "")
 		if err != nil {
-			return s.failed(ctx, err)
+			return fail(err)
 		}
 		data = row
 	case "delete":
 		n, err := s.Records.Delete(ctx, t, caller, id)
 		if err != nil {
-			return s.failed(ctx, err)
+			return fail(err)
 		}
 		data = map[string]any{"deleted": n}
 	}

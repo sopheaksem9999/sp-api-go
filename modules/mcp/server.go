@@ -74,6 +74,10 @@ func (s *Server) Dispatcher(schemaOnly bool) protocol.Dispatcher {
 // principal with a RateLimitKey is limited (PHP ThrottleMcpPrincipal): there is
 // no per-user fallback. A refusal is a JSON-RPC -32000, never the REST envelope.
 func (s *Server) rateLimit(ctx context.Context, messages int) *protocol.Outcome {
+	return s.chargeMessages(ctx, messages, false)
+}
+
+func (s *Server) chargeMessages(ctx context.Context, messages int, bounded bool) *protocol.Outcome {
 	p := PrincipalFrom(ctx)
 	if s.Settings.RatePerMinute <= 0 || p == nil || p.RateLimitKey == "" {
 		return nil
@@ -87,7 +91,11 @@ func (s *Server) rateLimit(ctx context.Context, messages int) *protocol.Outcome 
 				out.RetryAfter = int(over.RetryAfter.Seconds()) + 1
 				return &out
 			}
-			slog.ErrorContext(ctx, "sp-api: mcp rate limiter failed", "error", err)
+			if bounded {
+				slog.ErrorContext(ctx, "sp-api: MCP plan rate accounting failed")
+			} else {
+				slog.ErrorContext(ctx, "sp-api: mcp rate limiter failed", "error", err)
+			}
 			out := protocol.Quick(http.StatusInternalServerError, protocol.InternalError, "Internal error")
 			return &out
 		}
@@ -266,6 +274,9 @@ func (s *Server) callTool(ctx context.Context, schemaOnly bool, c caller, name s
 	if schemaOnly {
 		return nil, errNoTool
 	}
+	if name == readPlanName {
+		return s.callReadPlan(ctx, c, args)
+	}
 	if t := attachmentTool(name); t != nil {
 		return s.callAttachmentTool(ctx, c, t, args)
 	}
@@ -310,9 +321,15 @@ func (s *Server) readGuard(ctx context.Context, t *schema.TableSchema) (*crud.Ow
 
 // decide runs the REST decision for action on t and maps it to the MCP errors.
 func (s *Server) decide(ctx context.Context, t *schema.TableSchema, action access.Action) error {
+	return s.decideRecord(ctx, t, action, false)
+}
+
+func (s *Server) decideRecord(ctx context.Context, t *schema.TableSchema, action access.Action, bounded bool) error {
 	decision, err := s.Gate.Decide(ctx, access.RulesFor(t), action)
 	if err != nil {
-		slog.ErrorContext(ctx, "sp-api: mcp authorization failed", "error", err)
+		if !bounded {
+			slog.ErrorContext(ctx, "sp-api: mcp authorization failed", "error", err)
+		}
 		return rpcErr(protocol.InternalError, "Internal error")
 	}
 	switch decision {

@@ -76,6 +76,9 @@ func (s *Service) TenantScoped(t *schema.TableSchema) bool {
 // Tables is the registry the service serves.
 func (s *Service) Tables() *schema.TableRegistry { return s.tables }
 
+// ListLimit is the maximum number of rows returned by a limit-only read.
+func (s *Service) ListLimit() int { return s.query.LimitMax }
+
 // Caller is who is acting: the tenant from the request and the authenticated
 // principal (empty when anonymous).
 type Caller struct {

@@ -62,6 +62,7 @@ type Settings struct {
 	AllowedOrigins     []string      // SP_MCP_ALLOWED_ORIGINS
 
 	Attachments AttachmentSettings
+	ReadPlan    ReadPlanSettings
 }
 
 // ReadSettings reads the settings from env. It does not validate; see Validate.
@@ -93,6 +94,18 @@ func ReadSettings(env *config.Env) Settings {
 		RequestDeadline:    time.Duration(env.Int("SP_MCP_REQUEST_DEADLINE", 60)) * time.Second,
 		SchemaFailureLimit: env.Int("SP_MCP_SCHEMA_FAILURE_LIMIT", 10),
 		AllowedOrigins:     origins,
+		ReadPlan: ReadPlanSettings{
+			Enabled:              env.Bool("SP_MCP_READ_PLAN_ENABLED", false),
+			Allowlist:            strings.FieldsFunc(env.String("SP_MCP_READ_PLAN_ALLOWLIST", ""), func(r rune) bool { return r == ',' || r == ' ' }),
+			MaxBytes:             env.Int("SP_MCP_READ_PLAN_MAX_BYTES", 16384),
+			MaxDepth:             env.Int("SP_MCP_READ_PLAN_MAX_DEPTH", 24),
+			MaxSteps:             env.Int("SP_MCP_READ_PLAN_MAX_STEPS", 8),
+			MaxCalls:             env.Int("SP_MCP_READ_PLAN_MAX_CALLS", 8),
+			MaxRows:              env.Int("SP_MCP_READ_PLAN_MAX_ROWS", 100),
+			MaxDuration:          time.Duration(env.Int("SP_MCP_READ_PLAN_MAX_DURATION_MS", 2000)) * time.Millisecond,
+			MaxIntermediateBytes: env.Int("SP_MCP_READ_PLAN_MAX_INTERMEDIATE_BYTES", 131072),
+			MaxResultBytes:       env.Int("SP_MCP_READ_PLAN_MAX_RESULT_BYTES", 32768),
+		},
 		Attachments: AttachmentSettings{
 			Enabled:         env.Bool("SP_MCP_ATTACHMENTS", false),
 			MaxInlineRead:   int64(env.Int("SP_MCP_ATTACHMENTS_MAX_INLINE_READ_BYTES", 262144)),
