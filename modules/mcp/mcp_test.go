@@ -6,8 +6,10 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com"
 	"go.laravel.com/config"
@@ -694,3 +696,166 @@ func TestStdioSchemaOnlyNeedsNoPrincipal(t *testing.T) {
 
 var _ = io.EOF
 var _ = envelope.Success
+
+func TestReadPlanUsesGeneratedReadPermissions(t *testing.T) {
+	c := newApp(t, map[string]string{
+		"SP_MCP_READ_PLAN_ENABLED":   "true",
+		"SP_MCP_READ_PLAN_ALLOWLIST": "list_invoices,read_invoices",
+	}, map[string][]string{"operator": {"view:invoice", "create:invoice"}})
+	caller := as(c, "operator")
+	created := structured(t, call(t, caller, "create_invoices", map[string]any{"payload": map[string]any{"number": "example", "token": "hidden"}}))
+	if created["response"] == nil {
+		t.Fatal("invoice was not created")
+	}
+	var plan map[string]any
+	if err := json.Unmarshal([]byte(`{"version":1,"steps":[
+		{"id":"list","tool":"list_invoices","arguments":{"queryParams":{"select":"id"}}},
+		{"id":"read","tool":"read_invoices","bindings":[{"target":["id"],"step":"list","path":[0,"id"]}]}
+	],"output":{"step":"read","op":"value"}}`), &plan); err != nil {
+		t.Fatal(err)
+	}
+	result := structured(t, call(t, caller, "sp_api_run_plan", plan))
+	record, ok := result["value"].(map[string]any)
+	if !ok || record["number"] != "example" || record["token"] != nil {
+		t.Fatalf("unexpected plan result: %v", result)
+	}
+	refused := call(t, as(c, "someone-else"), "sp_api_run_plan", plan)
+	if message := isErrorText(t, refused); !strings.Contains(message, `"code":"read_failed"`) {
+		t.Fatal(message)
+	}
+}
+
+func TestReadPlanStdioAndSchemaDiscovery(t *testing.T) {
+	env := map[string]string{
+		"SP_MCP_READ_PLAN_ENABLED":   "true",
+		"SP_MCP_READ_PLAN_ALLOWLIST": "list_tags",
+		"SP_API_MCP_ENABLED":         "true",
+		"SP_API_MCP_TOKEN":           strongToken,
+	}
+	input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sp_api_run_plan","arguments":{"version":1,"steps":[{"id":"tag","tool":"list_tags","arguments":{"queryParams":{}}}],"output":{"step":"tag","op":"count"}}}}` + "\n"
+	c := stdioApp(t, input, env)
+	out := c.Command("sp-api:mcp --principal 5").AssertSuccessful()
+	var result rpcResponse
+	if err := json.Unmarshal([]byte(out.Stdout), &result); err != nil {
+		t.Fatal(err)
+	}
+	if got := structured(t, &result)["value"]; got != float64(0) {
+		t.Fatalf("got %v", got)
+	}
+	schema := stdioApp(t, input, env).Command("sp-api:mcp --schema-only").AssertSuccessful()
+	if err := json.Unmarshal([]byte(schema.Stdout), &result); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, &result, -32601)
+}
+
+func TestReadPlanBatchRateChargesTwoReads(t *testing.T) {
+	app := newApp(t, map[string]string{
+		"SP_MCP_READ_PLAN_ENABLED":     "true",
+		"SP_MCP_READ_PLAN_ALLOWLIST":   "list_tags",
+		"SP_MCP_RATE_LIMIT_PER_MINUTE": "3",
+	}, nil)
+	c := app.WithContext(func(ctx context.Context) context.Context {
+		return mcp.WithPrincipal(crud.WithActor(ctx, "operator"), mcp.Principal{Scopes: []string{"mcp:read"}, RateLimitKey: "plan-batch"})
+	})
+	body := `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sp_api_run_plan","arguments":{"version":1,"steps":[{"id":"first","tool":"list_tags"},{"id":"second","tool":"list_tags"}],"output":{"step":"second","op":"count"}}}}]`
+	reply := c.PostJSON("/api/v1/mcp", json.RawMessage(body))
+	var batch []rpcResponse
+	if err := json.Unmarshal([]byte(reply.Body), &batch); err != nil || len(batch) != 2 {
+		t.Fatalf("%v %s", err, reply.Body)
+	}
+	if structured(t, &batch[1])["value"] != float64(0) {
+		t.Fatal(reply.Body)
+	}
+	_, res := rpc(t, c, "/api/v1/mcp", "ping", nil)
+	if res.Status != 429 {
+		t.Fatalf("expected exhausted rate budget, got %d", res.Status)
+	}
+}
+
+// TestReadPlanProtocolBenchmark uses synthetic rows, never a live connection.
+func TestReadPlanProtocolBenchmark(t *testing.T) {
+	if os.Getenv("SP_TEST_READ_PLAN_BENCHMARK") != "1" {
+		t.Skip("set SP_TEST_READ_PLAN_BENCHMARK=1 and run with -v")
+	}
+	c := as(newApp(t, map[string]string{
+		"SP_MCP_READ_PLAN_ENABLED": "true", "SP_MCP_READ_PLAN_ALLOWLIST": "list_invoices,read_invoices",
+	}, map[string][]string{"operator": {"view:invoice", "create:invoice"}}), "operator")
+	structured(t, call(t, c, "create_invoices", map[string]any{"payload": map[string]any{"number": "sample"}}))
+	plan := json.RawMessage(`{"version":1,"steps":[
+		{"id":"ids","tool":"list_invoices","arguments":{"queryParams":{"select":"id"}}},
+		{"id":"selected","tool":"read_invoices","arguments":{"queryParams":{"select":"number"}},"bindings":[
+		  {"target":["id"],"step":"ids","path":[0,"id"]}
+		]}],"output":{"step":"selected","op":"value","path":["number"]}}`)
+	for _, mode := range []string{"default", "projected", "plan"} {
+		for iteration := 0; iteration < 21; iteration++ {
+			start := time.Now()
+			requests, text := []string{}, []string{}
+			send := func(name string, args any) map[string]any {
+				raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+					"params": map[string]any{"name": name, "arguments": args}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				requests = append(requests, string(raw))
+				reply := call(t, c, name, args)
+				text = append(text, reply.Result["content"].([]any)[0].(map[string]any)["text"].(string))
+				return structured(t, reply)
+			}
+			var value any
+			if mode == "plan" {
+				value = send("sp_api_run_plan", plan)["value"]
+			} else {
+				query := map[string]any{}
+				if mode == "projected" {
+					query["select"] = "id"
+				}
+				first := send("list_invoices", map[string]any{"queryParams": query})
+				id := first["response"].(map[string]any)["data"].([]any)[0].(map[string]any)["id"]
+				criteria := map[string]any{}
+				if mode == "projected" {
+					criteria["select"] = "number"
+				}
+				second := send("read_invoices", map[string]any{"id": id, "queryParams": criteria})
+				value = second["response"].(map[string]any)["data"].(map[string]any)["number"]
+			}
+			if value != "sample" {
+				t.Fatalf("unexpected result %v", value)
+			}
+			us := time.Since(start).Microseconds()
+			if iteration > 0 {
+				b, err := json.Marshal(map[string]any{"mode": mode, "us": us, "requests": requests, "text": text})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("SPAPI_BENCH %s", b)
+			}
+		}
+	}
+}
+
+func TestConcurrentReadPlansKeepTheirTenants(t *testing.T) {
+	app := newApp(t, map[string]string{
+		"SP_ENABLE_TENANT_ID": "true", "SP_MCP_READ_PLAN_ENABLED": "true",
+		"SP_MCP_READ_PLAN_ALLOWLIST": "list_notes,read_notes",
+	}, nil)
+	ctx := app.Context()
+	if _, err := db.From(ctx).Exec(ctx, `insert into notes (tenant_id,body) values (1,'mine'),(2,'theirs')`); err != nil {
+		t.Fatal(err)
+	}
+	plan := json.RawMessage(`{"version":1,"steps":[{"id":"ids","tool":"list_notes"},
+		{"id":"note","tool":"read_notes","bindings":[{"step":"ids","target":["id"],"path":[0,"id"]}]}],
+		"output":{"step":"note","op":"value","path":["body"]}}`)
+	for tenant, want := range map[string]string{"1": "mine", "2": "theirs"} {
+		c := as(app, tenant).WithHeader("X-Tenant-ID", tenant)
+		t.Run(tenant, func(t *testing.T) {
+			t.Parallel()
+			for range 3 {
+				got := structured(t, call(t, c, "sp_api_run_plan", plan))["value"]
+				if got != want {
+					t.Fatalf("tenant %s got %v", tenant, got)
+				}
+			}
+		})
+	}
+}
