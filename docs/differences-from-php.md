@@ -73,7 +73,8 @@ These were checked against PHP and left alone even where a different choice was 
 
 ## Not ported
 
-- Commands: the `make-mcp-*` generators, `boost`, `agent` setup, `SyncRecordColumns` and `MigrateFromLegacy`.
+- Commands: `SyncRecordColumns` and `MigrateFromLegacy`.
+- PHP-only by design: `agent` (and `agent-init`), `boost` and the `make-mcp-*` generators (`make-mcp-tool`, `make-mcp-resource`, `make-mcp-prompt`, `make-mcp-class`). Laravel for Go has no Laravel Boost, so there is nothing to install or scaffold into. The framework ships `AGENTS.md`, `CLAUDE.md` and `.agents/skills/` instead; this package's MCP tools are built from the registered tables and need no generated classes.
 - Relations: `hasManyThrough` and morph relations. Pivot tables are not served over CRUD.
 - Query: the MySQL `MATCH ... AGAINST` branch for FULLTEXT indexes (it falls back to `LIKE`).
 - MCP: tools for RPC functions, and use of the query cache for MCP reads.

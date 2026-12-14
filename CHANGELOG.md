@@ -26,3 +26,4 @@
 - Error envelopes always carry `errors` as an object; success envelopes carry no `message` key.
 - The OpenAPI document is 3.0.3, like PHP.
 - `docs/getting-started.md`: folder layout, the first-run flow `setup`, `generate-tables --dir`, `migrate`, `validate`, a quick start that is compiled by the test suite, and `/guide/...` links that point at the real pages of the PHP docs (SPAPI-157).
+- Documented that `agent`, `boost` and `make-mcp-*` are PHP-only by design, because Laravel for Go has no Laravel Boost (SPAPI-158).

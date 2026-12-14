@@ -118,7 +118,7 @@ The data server needs `--principal`. `--tenant` sets the tenant and `--schema-on
 
 ## Not ported
 
-The `make-mcp-*` generators, `boost`, `agent` setup, the column sync (`SyncRecordColumns`) and `MigrateFromLegacy` commands have no Go counterpart. See [Differences from PHP](./differences-from-php).
+The `agent`, `boost` and `make-mcp-*` commands are PHP-only by design: Laravel for Go has no Laravel Boost (the framework ships `AGENTS.md`, `CLAUDE.md` and `.agents/skills/` instead). The column sync (`SyncRecordColumns`) and `MigrateFromLegacy` commands have no Go counterpart. See [Differences from PHP](./differences-from-php).
 
 ## Related Docs
 
