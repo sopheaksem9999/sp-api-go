@@ -26,7 +26,7 @@ import (
 
 	"go.laravel.com/cache"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // namespaceTTL is how long a namespace counter lives: ten years (PHP

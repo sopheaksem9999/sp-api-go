@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
 )
 
 // Target is the record a file is linked to.

@@ -10,10 +10,10 @@ import (
 
 	"go.laravel.com/queue"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/handlers"
-	"github.com/sopheak/sp-api-go/modules/bulk"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/handlers"
+	"github.com/sopheaksem9999/sp-api-go/modules/bulk"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // BulkJob is the queued form of `bulk/create|update|delete` with `?async=1` or

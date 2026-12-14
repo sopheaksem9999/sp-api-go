@@ -16,7 +16,7 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Schema token strength: shorter than this, or with fewer distinct bytes (a

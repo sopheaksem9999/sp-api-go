@@ -6,10 +6,10 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/sopheak/sp-api-go/migrations"
-	"github.com/sopheak/sp-api-go/modules/attachments"
-	"github.com/sopheak/sp-api-go/modules/mcp"
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/migrations"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 // Config holds the package settings, read once from the environment.

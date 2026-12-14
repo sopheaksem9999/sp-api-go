@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Tables is the table set the write tests run on. The tables are public (no

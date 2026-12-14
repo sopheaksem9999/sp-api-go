@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	"github.com/sopheak/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
 )
 
 func TestReservedPrefixWrongMethodReturns405Envelope(t *testing.T) {

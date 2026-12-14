@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 
-	"github.com/sopheak/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
 )
 
 var directOn = map[string]string{"SP_ATTACHMENTS_DIRECT_UPLOAD_ENABLED": "true"}

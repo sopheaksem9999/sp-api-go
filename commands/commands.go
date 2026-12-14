@@ -20,9 +20,9 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/schedule"
 
-	"github.com/sopheak/sp-api-go/modules/attachments"
-	"github.com/sopheak/sp-api-go/modules/exporters"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/exporters"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Settings are the package settings the commands read or report.

@@ -12,10 +12,10 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/events"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Options are the webhook settings (PHP config/sp-webhooks.php).

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 func parse(t testing.TB, raw string) (*query.Spec, error) {

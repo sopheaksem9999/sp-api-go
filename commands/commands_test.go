@@ -18,12 +18,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schedule"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/commands"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/modules/attachments"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/commands"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 func newApp(t *testing.T, env map[string]string, configure ...func(*spapi.Registry)) *laraveltest.Client {

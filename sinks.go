@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/sopheak/sp-api-go/events"
-	"github.com/sopheak/sp-api-go/querycache"
+	"github.com/sopheaksem9999/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/querycache"
 )
 
 // sink is one consumer of RecordMutated: the query cache, audit, webhooks and

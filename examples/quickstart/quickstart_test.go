@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/examples/quickstart"
+	"github.com/sopheaksem9999/sp-api-go/examples/quickstart"
 )
 
 // docSnippet returns the Go code block of docs/getting-started.md that holds

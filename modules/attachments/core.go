@@ -17,9 +17,9 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Row is a stored row with every column, `disk` and `path` included. It is for

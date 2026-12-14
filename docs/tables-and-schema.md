@@ -17,7 +17,7 @@ Every API table is a `schema.TableSchema` registered through `spapi.New`. The pa
 ## Columns and options
 
 ```go
-import "github.com/sopheak/sp-api-go/schema"
+import "github.com/sopheaksem9999/sp-api-go/schema"
 
 schema.NewTable("customers").
     Column("name", schema.TypeText).

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 func TestBuilderAndAccessors(t *testing.T) {

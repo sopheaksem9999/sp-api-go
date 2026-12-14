@@ -15,14 +15,14 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/modules/mcp"
-	"github.com/sopheak/sp-api-go/schema"
-	"github.com/sopheak/sp-api-go/triggers"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp"
+	"github.com/sopheaksem9999/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/triggers"
 )
 
 const strongToken = "tok-ABCDEFGH12345678"

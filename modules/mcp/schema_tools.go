@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 var schemaToolNames = []string{"sp_api_list_endpoints", "sp_api_get_endpoint", "sp_api_list_permissions", "sp_api_get_api_guidance"}

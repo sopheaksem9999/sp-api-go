@@ -7,11 +7,11 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/schema"
-	"github.com/sopheak/sp-api-go/triggers"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/triggers"
 )
 
 func cacheTables() []*schema.TableSchema {

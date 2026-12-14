@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // PGURLEnv names the environment variable that points the dual-database tests

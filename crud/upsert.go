@@ -11,8 +11,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/events"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // createAuditColumns keep their author when an upsert updates an existing row.

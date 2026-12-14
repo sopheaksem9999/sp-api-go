@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db"
 	goschema "go.laravel.com/schema"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // envNames are the environment variables the package reads (names only, never

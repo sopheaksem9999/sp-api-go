@@ -5,9 +5,9 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // RowsQuery selects rows of one table for host code that needs more than the

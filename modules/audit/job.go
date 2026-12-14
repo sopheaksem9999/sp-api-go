@@ -20,8 +20,8 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 // Table is the audit table's name (PHP `audit_log_model`).

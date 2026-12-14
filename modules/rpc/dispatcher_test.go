@@ -11,12 +11,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/modules/rpc"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/modules/rpc"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 func describe(c *rpc.Context) (any, error) {

@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 var isoMicros = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$`)

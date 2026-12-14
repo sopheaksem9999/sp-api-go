@@ -11,11 +11,11 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Needs SP_API_TEST_PG_URL (a superuser or table owner, able to create roles)

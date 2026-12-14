@@ -4,8 +4,8 @@ Config-driven REST API package for [Laravel for Go](https://laravel.com/go/docs/
 
 It is the Go counterpart of [`sopheak/sp-laravel-api`](https://packagist.org/packages/sopheak/sp-laravel-api) and speaks the same wire contract, so the existing JavaScript, Dart, and Flutter client SDKs work against both backends.
 
-- **Module:** `github.com/sopheak/sp-api-go`
-- **Repository:** [github.com/sopheaksem9999/sp-api-go](https://github.com/sopheaksem9999/sp-api-go) (open decision: the module path above and this remote differ, see `CHANGELOG.md`)
+- **Module:** `github.com/sopheaksem9999/sp-api-go`
+- **Repository:** [github.com/sopheaksem9999/sp-api-go](https://github.com/sopheaksem9999/sp-api-go)
 - **PHP package (contract owner):** [packagist.org/packages/sopheak/sp-laravel-api](https://packagist.org/packages/sopheak/sp-laravel-api)
 - **Rust counterpart:** [github.com/sopheaksem9999/sp-api-rust](https://github.com/sopheaksem9999/sp-api-rust)
 - **JavaScript / TypeScript SDK:** [`@sokpheak/sp-laravel-api`](https://www.npmjs.com/package/@sokpheak/sp-laravel-api)
@@ -21,15 +21,15 @@ It is the Go counterpart of [`sopheak/sp-laravel-api`](https://packagist.org/pac
 ## Installation
 
 ```bash
-go get github.com/sopheak/sp-api-go
+go get github.com/sopheaksem9999/sp-api-go
 ```
 
-Until a release is tagged, use a local checkout with a `replace` directive in your application's `go.mod`:
+`go get` resolves a released version (a `vX.Y.Z` tag created by the release workflow). To try an unreleased commit from a checkout, use a `replace` directive in your application's `go.mod`:
 
 ```go
-require github.com/sopheak/sp-api-go v0.0.0
+require github.com/sopheaksem9999/sp-api-go v0.0.0
 
-replace github.com/sopheak/sp-api-go => ../sp-api-go
+replace github.com/sopheaksem9999/sp-api-go => ../sp-api-go
 ```
 
 The database is the application's own connection (SQLite, PostgreSQL, MySQL/MariaDB through Laravel for Go). The package ships PHP-named migrations that are no-ops on a database PHP already migrated. There are no build tags or feature flags: every module is compiled in and switched by an environment variable.
@@ -57,8 +57,8 @@ Define your tables and list the package in your application's options:
 
 ```go
 import (
-    spapi "github.com/sopheak/sp-api-go"
-    "github.com/sopheak/sp-api-go/schema"
+    spapi "github.com/sopheaksem9999/sp-api-go"
+    "github.com/sopheaksem9999/sp-api-go/schema"
     laravel "go.laravel.com"
 )
 

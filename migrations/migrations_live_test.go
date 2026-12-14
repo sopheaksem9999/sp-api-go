@@ -18,7 +18,7 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 
-	spapi "github.com/sopheak/sp-api-go"
+	spapi "github.com/sopheaksem9999/sp-api-go"
 )
 
 // These tests need SP_API_TEST_PG_URL (a role that may create databases) and skip

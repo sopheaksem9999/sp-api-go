@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 type action int

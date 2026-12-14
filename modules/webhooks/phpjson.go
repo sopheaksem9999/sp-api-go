@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 // EncodePHPJSON encodes v the way PHP's json_encode does with default flags:

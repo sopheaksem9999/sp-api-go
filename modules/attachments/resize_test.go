@@ -11,7 +11,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
 )
 
 func makePNG(t *testing.T, w, h int) []byte {

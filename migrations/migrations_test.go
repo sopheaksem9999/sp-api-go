@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/migrations"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/migrations"
 )
 
 func run(t *testing.T, ctx context.Context, set migrations.Settings, names ...string) {

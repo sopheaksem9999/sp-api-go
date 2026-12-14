@@ -3,9 +3,9 @@ package handlers_test
 import (
 	"testing"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/internal/testapp"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
 )
 
 // The permissions module serves sp_permissions and sp_roles over the CRUD

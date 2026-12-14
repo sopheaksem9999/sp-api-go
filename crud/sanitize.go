@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // SanitizeRecord removes what must never leave the API from a row: the table's

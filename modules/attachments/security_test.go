@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
 )
 
 type tokenFixture struct {

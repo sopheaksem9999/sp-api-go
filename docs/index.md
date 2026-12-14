@@ -16,7 +16,7 @@ keywords:
 The same JavaScript, Dart and Flutter clients work against the PHP and the Go backend. The PHP package and the JS client own the contract. Where the Go package differs, the difference is listed in [Differences from PHP](./differences-from-php).
 
 ::: warning Preview
-This guide documents the development checkout. It targets Go 1.27+ and `go.laravel.com v0.3.0`, which is in beta (`0.x`). Pin the exact framework version and use a local checkout of the module when following the examples. No release is tagged yet.
+This guide documents the development checkout. It targets Go 1.27+ and `go.laravel.com v0.3.0`, which is in beta (`0.x`). Pin the exact framework version and use a local checkout of the module when following the examples. Releases are tagged by `.github/workflows/release.yml` from `CHANGELOG.md`; until the first tag exists, use a local checkout.
 :::
 
 ## PHP and Go at a glance

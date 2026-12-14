@@ -10,10 +10,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // testSchema is the table set the query tests run on.

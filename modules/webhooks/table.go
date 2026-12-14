@@ -1,6 +1,6 @@
 package webhooks
 
-import "github.com/sopheak/sp-api-go/schema"
+import "github.com/sopheaksem9999/sp-api-go/schema"
 
 // Table names (PHP migration layout).
 const (

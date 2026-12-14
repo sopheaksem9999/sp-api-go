@@ -1,4 +1,4 @@
-module github.com/sopheak/sp-api-go
+module github.com/sopheaksem9999/sp-api-go
 
 go 1.27.5
 

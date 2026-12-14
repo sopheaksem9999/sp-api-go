@@ -2,19 +2,21 @@
 
 ## Releasing
 
-This repo has no release workflow and nothing here creates tags: the owner tags by hand.
+Releases are automated by `.github/workflows/release.yml`; nothing is tagged by hand. The module path `github.com/sopheaksem9999/sp-api-go` matches the GitHub remote, so `go get` resolves a released tag.
+
+- On a push to `main` the workflow runs gofmt, `go vet` and `go test -race`, then reads the version from the first `## [X.Y.Z]` heading in this file, creates the tag `vX.Y.Z` and a GitHub Release with that section as notes. If the tag already exists it does nothing.
+- On a push to `develop` it creates a `vX.Y.Z-beta.N` pre-release.
+
+Steps:
 
 1. Work on `develop`. Run `gofmt -l .` (empty), `go vet ./...` and `go test -race -count=1 ./...`; CI (`.github/workflows/ci.yml`) runs the same plus the PostgreSQL live tests.
-2. On `develop`, rename `## Unreleased` below to `## [X.Y.Z] - date`, keep an empty `## Unreleased`, and commit `chore(release): X.Y.Z`.
+2. On `develop`, rename `## Unreleased` below to `## [X.Y.Z] - date`, keep an empty `## Unreleased` above it, and commit `chore(release): X.Y.Z`.
 3. Merge `develop` into `main` locally (`--no-ff`); never merge a feature branch straight into `main`.
-4. The owner pushes `develop` and `main` and tags `main` as `vX.Y.Z` (for a pre-release, `vX.Y.Z-beta.N` on `develop`). Go modules are versioned by that tag alone; there is no version file.
-5. The tag must match the module path (see the open decision below), or `go get` cannot resolve it.
-
-### Open decision for the owner: module path and remote differ
-
-`go.mod` declares `module github.com/sopheak/sp-api-go`, but the remote is `https://github.com/sopheaksem9999/sp-api-go`. `go get github.com/sopheak/sp-api-go` resolves through the `sopheak` GitHub account, not through the `sopheaksem9999` repository, so a tag pushed to the remote is not installable under the declared path. Either create the repository (or a redirect) under `github.com/sopheak/sp-api-go`, or change the module path to `github.com/sopheaksem9999/sp-api-go` (a breaking change for every import, to do before the first tag). This is not decided here: the module path is unchanged, and `sp-jwt-go` and the Rust counterpart should follow whichever is chosen.
+4. Push `main` (and `develop`). The workflow creates the tag and the release. Never create a tag by hand, never move or delete a tag, never force-push.
 
 ## Unreleased
+
+## [0.1.0] - 2026-12-14
 
 ### Added
 
@@ -36,6 +38,7 @@ This repo has no release workflow and nothing here creates tags: the owner tags 
 
 ### Changed
 
+- The module path is `github.com/sopheaksem9999/sp-api-go` (matches the GitHub remote) and releases are automated by `.github/workflows/release.yml`.
 - Hidden columns in filters, sort, select and `group_by` are ignored like PHP; only `aggregate` and `cursor_column` on a hidden column answer `422`.
 - Error envelopes always carry `errors` as an object; success envelopes carry no `message` key.
 - The OpenAPI document is 3.0.3, like PHP.

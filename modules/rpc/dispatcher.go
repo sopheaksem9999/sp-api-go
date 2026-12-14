@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sopheak/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/crud"
 )
 
 // Scope says what a function is attached to.

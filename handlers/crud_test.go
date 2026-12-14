@@ -11,8 +11,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
 )
 
 // app is a client over the fixture tables, on SQLite or (with

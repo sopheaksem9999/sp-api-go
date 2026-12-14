@@ -14,7 +14,7 @@ import (
 
 	"go.laravel.com/console"
 
-	"github.com/sopheak/sp-api-go/modules/exporters"
+	"github.com/sopheaksem9999/sp-api-go/modules/exporters"
 )
 
 // document is the part of the OpenAPI document the exporters' summaries read.

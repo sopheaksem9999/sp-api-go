@@ -22,16 +22,16 @@ keywords:
 Add the module to your application:
 
 ```bash
-go get github.com/sopheak/sp-api-go
+go get github.com/sopheaksem9999/sp-api-go
 ```
 
-Until a release is tagged, point your application at a local checkout:
+`go get` installs a tagged version. To try an unreleased commit from a checkout, use a `replace` directive:
 
 ```go
 // go.mod of the host application
-require github.com/sopheak/sp-api-go v0.0.0
+require github.com/sopheaksem9999/sp-api-go v0.0.0
 
-replace github.com/sopheak/sp-api-go => ../sp-api-go
+replace github.com/sopheaksem9999/sp-api-go => ../sp-api-go
 ```
 
 There are no build tags or feature flags. Every module is compiled in and switched by an environment variable (see [Modules](./modules)). The package uses the application's database connection.
@@ -44,8 +44,8 @@ Define a table in code and list the package in your application's options. This 
 import (
 	laravel "go.laravel.com"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Options lists the package and registers one table.

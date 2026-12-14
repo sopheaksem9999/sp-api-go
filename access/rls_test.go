@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/access"
 )
 
 func ptr(s string) *string { return &s }

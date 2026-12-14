@@ -9,9 +9,9 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 func TestInvalidSettingStopsStartup(t *testing.T) {

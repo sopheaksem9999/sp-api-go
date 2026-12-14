@@ -14,8 +14,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sopheak/sp-api-go/modules/rpc"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/modules/rpc"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Version is the OpenAPI version the document declares (PHP: 3.0.3).

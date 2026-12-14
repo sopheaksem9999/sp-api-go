@@ -12,7 +12,7 @@ import (
 
 	"go.laravel.com/rate"
 
-	"github.com/sopheak/sp-api-go/modules/mcp/protocol"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp/protocol"
 )
 
 // schemaFailureKey is the one counter of failed schema token attempts: the

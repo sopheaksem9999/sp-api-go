@@ -3,7 +3,7 @@ package query_test
 import (
 	"testing"
 
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 func TestSelectMode(t *testing.T) {

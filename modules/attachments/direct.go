@@ -11,7 +11,7 @@ import (
 
 	"go.laravel.com/storage"
 
-	"github.com/sopheak/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/crud"
 )
 
 // UploadURLRequest asks for a direct (presigned) upload.

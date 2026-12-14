@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/exporters"
+	"github.com/sopheaksem9999/sp-api-go/modules/exporters"
 )
 
 func read(t *testing.T, name string) []byte {

@@ -3,7 +3,7 @@ package access
 import (
 	"context"
 
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Action is what a caller wants to do to a table.

@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/log"
 	"go.laravel.com/web"
 
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/events"
 )
 
 type tenantKey struct{}

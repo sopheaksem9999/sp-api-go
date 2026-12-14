@@ -1,6 +1,6 @@
 package attachments
 
-import "github.com/sopheak/sp-api-go/modules/rpc"
+import "github.com/sopheaksem9999/sp-api-go/modules/rpc"
 
 // DocFunction is a function of sp_attachments as the OpenAPI document lists it.
 // The routes themselves are served by Server.Hook; this is the metadata PHP's

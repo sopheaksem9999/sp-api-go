@@ -6,9 +6,9 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // pgTypeNames maps information_schema udt_name values to the names the casts

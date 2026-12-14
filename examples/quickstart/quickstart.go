@@ -5,8 +5,8 @@ package quickstart
 import (
 	laravel "go.laravel.com"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/schema"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Options lists the package and registers one table.

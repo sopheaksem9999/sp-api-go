@@ -15,9 +15,9 @@ import (
 
 	"go.laravel.com/console"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/handlers"
-	"github.com/sopheak/sp-api-go/modules/mcp/protocol"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/handlers"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp/protocol"
 )
 
 // MaxLineBytes bounds one stdio message.

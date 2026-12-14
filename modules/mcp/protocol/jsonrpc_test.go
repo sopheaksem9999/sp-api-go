@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/mcp/protocol"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp/protocol"
 )
 
 func echo(_ context.Context, m protocol.Message) (any, error) {

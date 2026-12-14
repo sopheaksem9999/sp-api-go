@@ -10,9 +10,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/modules/rpc"
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/modules/rpc"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 // FieldOptions configure the field history functions.

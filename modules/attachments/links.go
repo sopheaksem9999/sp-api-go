@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/triggers"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/triggers"
 )
 
 // Folders -------------------------------------------------------------------

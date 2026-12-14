@@ -1,6 +1,6 @@
 package audit
 
-import "github.com/sopheak/sp-api-go/schema"
+import "github.com/sopheaksem9999/sp-api-go/schema"
 
 // AuditTable is the sp_audit_logs table served over the CRUD routes when the
 // audit module is on (PHP config/sp-audit.php): read only for everyone,

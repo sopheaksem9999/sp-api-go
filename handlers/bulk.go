@@ -6,9 +6,9 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/modules/bulk"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/modules/bulk"
 )
 
 func (h CRUD) bulkEnabled() bool { return h.Bulk != nil && h.BulkEnabled }

@@ -14,8 +14,8 @@ import (
 	"go.laravel.com/httpclient"
 	"go.laravel.com/queue"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/query"
 )
 
 const (

@@ -1,6 +1,6 @@
 package attachments
 
-import "github.com/sopheak/sp-api-go/schema"
+import "github.com/sopheaksem9999/sp-api-go/schema"
 
 // IsAttachmentTable reports whether name is one of the module's own tables.
 func IsAttachmentTable(name string) bool {

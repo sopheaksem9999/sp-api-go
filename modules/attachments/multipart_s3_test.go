@@ -19,7 +19,7 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/sopheak/sp-api-go/modules/attachments"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
 )
 
 // fakeS3 answers the four multipart calls and checks every signature with its

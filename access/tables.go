@@ -1,6 +1,6 @@
 package access
 
-import "github.com/sopheak/sp-api-go/schema"
+import "github.com/sopheaksem9999/sp-api-go/schema"
 
 // PermissionTables are the built-in tables served over the CRUD routes when the
 // permissions module is on (PHP config/sp-permissions.php): sp_permissions

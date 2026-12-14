@@ -87,7 +87,7 @@ func packageName(dir string) string {
 // schema chain (lines of NewTable(...). ... AuthRead(true), without the comma).
 func tableFile(pkg, header, table, chain string) ([]byte, error) {
 	src := header + "package " + pkg + "\n\n" +
-		"import (\n\tspapi \"github.com/sopheak/sp-api-go\"\n\t\"github.com/sopheak/sp-api-go/schema\"\n)\n\n" +
+		"import (\n\tspapi \"github.com/sopheaksem9999/sp-api-go\"\n\t\"github.com/sopheaksem9999/sp-api-go/schema\"\n)\n\n" +
 		"// " + registerFunc(table) + " registers the " + fmt.Sprintf("%q", table) + " table.\n" +
 		"func " + registerFunc(table) + "(r *spapi.Registry) {\n\tr.RegisterTable(\n" + chain + ",\n\t)\n}\n"
 	return format.Source([]byte(src))
@@ -147,7 +147,7 @@ func writeRegisterAll(dir, pkg string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString(registerAllHeader + "\n\npackage " + pkg + "\n\nimport spapi \"github.com/sopheak/sp-api-go\"\n\n")
+	b.WriteString(registerAllHeader + "\n\npackage " + pkg + "\n\nimport spapi \"github.com/sopheaksem9999/sp-api-go\"\n\n")
 	b.WriteString("// RegisterAll registers every table of this package. Pass it to spapi.New:\n//\n//\tspapi.New(" + pkg + ".RegisterAll)\n")
 	b.WriteString("func RegisterAll(r *spapi.Registry) {\n")
 	for _, f := range funcs {

@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/sopheak/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/access"
 )
 
 // ChannelAuth decides who may subscribe to `private-tenant.{id}`. Only a

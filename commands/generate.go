@@ -201,7 +201,7 @@ func (g *generateTables) Run(ctx context.Context, c *console.Console) error {
 		"// caller by default: tighten Filterable/Sortable and the permissions before exposing one,\n" +
 		"// or call .Public() for an open table.\n" +
 		"package tables\n\n" +
-		"import \"github.com/sopheak/sp-api-go/schema\"\n\n" +
+		"import \"github.com/sopheaksem9999/sp-api-go/schema\"\n\n" +
 		"// Generated returns the generated table definitions.\n" +
 		"func Generated() []*schema.TableSchema {\n\treturn []*schema.TableSchema{\n" + body.String() + "\t}\n}\n"
 	if g.output == "" {

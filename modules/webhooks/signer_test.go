@@ -3,7 +3,7 @@ package webhooks_test
 import (
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/webhooks"
+	"github.com/sopheaksem9999/sp-api-go/modules/webhooks"
 )
 
 // The fixtures below were produced by PHP 8.4:

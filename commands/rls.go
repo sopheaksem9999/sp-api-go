@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/db"
 	goschema "go.laravel.com/schema"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 type tenantPlan struct{ tables, skipped []string }

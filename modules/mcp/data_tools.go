@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/modules/mcp/protocol"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/modules/mcp/protocol"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // tool is one MCP tool definition.

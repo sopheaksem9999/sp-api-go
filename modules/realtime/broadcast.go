@@ -22,8 +22,8 @@ import (
 
 	"go.laravel.com/broadcast"
 
-	"github.com/sopheak/sp-api-go/events"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // MaxPayloadBytes is the largest message Pusher-protocol servers accept

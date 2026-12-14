@@ -7,7 +7,7 @@ import (
 
 	"go.laravel.com/auth"
 
-	"github.com/sopheak/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/access"
 )
 
 type grants map[string][]string

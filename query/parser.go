@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // Node is a filter tree node: a Condition or a Group.

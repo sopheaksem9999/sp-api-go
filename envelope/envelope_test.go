@@ -3,7 +3,7 @@ package envelope_test
 import (
 	"testing"
 
-	"github.com/sopheak/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
 )
 
 func TestErrorCodeValuesMatchPHP(t *testing.T) {

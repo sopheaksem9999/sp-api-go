@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/querycache"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/querycache"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 func table() *schema.TableSchema {

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sopheak/sp-api-go/modules/openapi"
-	"github.com/sopheak/sp-api-go/modules/rpc"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/modules/openapi"
+	"github.com/sopheaksem9999/sp-api-go/modules/rpc"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // The golden files are what PHP sp-laravel-api (OpenApiService) generates for

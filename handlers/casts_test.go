@@ -5,8 +5,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
 // PHP casts the main record by the declared column type

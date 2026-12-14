@@ -15,12 +15,12 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/envelope"
-	"github.com/sopheak/sp-api-go/events"
-	"github.com/sopheak/sp-api-go/query"
-	"github.com/sopheak/sp-api-go/schema"
-	"github.com/sopheak/sp-api-go/triggers"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/envelope"
+	"github.com/sopheaksem9999/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/query"
+	"github.com/sopheaksem9999/sp-api-go/schema"
+	"github.com/sopheaksem9999/sp-api-go/triggers"
 )
 
 // Service reads and writes the tables of a registry.

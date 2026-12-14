@@ -10,11 +10,11 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	spapi "github.com/sopheak/sp-api-go"
-	"github.com/sopheak/sp-api-go/access"
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/internal/testapp"
-	"github.com/sopheak/sp-api-go/modules/rpc"
+	spapi "github.com/sopheaksem9999/sp-api-go"
+	"github.com/sopheaksem9999/sp-api-go/access"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/modules/rpc"
 )
 
 func docsApp(t *testing.T, env map[string]string, configure ...func(*spapi.Registry)) *laraveltest.Client {

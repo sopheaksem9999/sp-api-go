@@ -3,8 +3,8 @@ package spapi
 import (
 	"context"
 
-	"github.com/sopheak/sp-api-go/crud"
-	"github.com/sopheak/sp-api-go/events"
+	"github.com/sopheaksem9999/sp-api-go/crud"
+	"github.com/sopheaksem9999/sp-api-go/events"
 )
 
 // RecordMutated is dispatched after every record write, from inside the write's
