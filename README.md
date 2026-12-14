@@ -75,7 +75,6 @@ func Options() laravel.Options {
                 )
             }),
         },
-        // ...
     }
 }
 ```
@@ -85,10 +84,13 @@ Relations use `schema.HasMany(name, table, foreignKey)`, `BelongsTo`, `HasOne` a
 Validate and run migrations in your application:
 
 ```bash
-go run . sp-api:setup      # explains the environment keys and next steps
+go run . sp-api:setup                          # explains the environment keys, the layout and next steps
+go run . sp-api:generate-tables --dir tables   # optional: one file per table already in the database
 go run . migrate
-go run . sp-api:validate   # validates configuration, database and registered tables
+go run . sp-api:validate                       # validates configuration, database and registered tables
 ```
+
+Recommended layout: one `tables/<name>_table.go` per table with a `Register<Name>(r *spapi.Registry)` function, and a generated `tables/register_all.go` (`RegisterAll`) that you pass to `spapi.New`. `sp-api:make-table` and `sp-api:generate-tables --dir` write both. See `docs/getting-started.md`.
 
 ### Dynamic Endpoints
 
@@ -137,7 +139,8 @@ Pagination is cursor-only (passing `page` is rejected with `422` / error code `1
 | `sp-api:setup` | Explain the environment keys and next steps (publishes nothing) |
 | `sp-api:validate` | Validate configuration, database, migrations and registered tables |
 | `sp-api:list-tables` | List registered tables |
-| `sp-api:generate-tables` | Inspect the database schema and generate `TableSchema` Go source |
+| `sp-api:make-table` | Write a table stub `tables/<name>_table.go` and refresh `register_all.go` |
+| `sp-api:generate-tables` | Inspect the database schema and generate `TableSchema` Go source (stdout, `--output`, or one file per table with `--dir`) |
 | `sp-api:cache:status` | Inspect query cache namespace versions |
 | `sp-api:enable-pgsql-rls` | Enable PostgreSQL row-level security policies |
 | `sp-api:export-openapi` | Export the OpenAPI 3.0.3 specification |
@@ -148,7 +151,7 @@ Pagination is cursor-only (passing `page` is rejected with `422` / error code `1
 | `sp-api:clean-temp-attachments` | Delete expired temporary attachments |
 | `sp-api:clean-webhook-deliveries` | Delete old webhook delivery rows |
 
-The three `clean-*` commands are also scheduled daily.
+The three `clean-*` commands are also scheduled daily. Every command also answers to its PHP name `sp-laravel-api:*`.
 
 ---
 

@@ -21,7 +21,7 @@ Audit, webhooks, async bulk (`async=1`) and queued realtime broadcasts are Larav
 
 ## Permissions
 
-Switch `SP_PERMISSIONS_ENABLED=true` (or `Registry.BuiltinPermissions()`). Built-in `sp_roles` and `sp_permissions` tables, own-records (`viewOwn`) scoping and hidden columns. Shared behaviour: [Built-in roles and permissions](/guide/feature-permission).
+Switch `SP_PERMISSIONS_ENABLED=true` (or `Registry.BuiltinPermissions()`). Built-in `sp_roles` and `sp_permissions` tables, own-records (`viewOwn`) scoping and hidden columns. Shared behaviour: [Built-in roles and permissions](/guide/features/feature-permission).
 
 - A host `Authorizer` (`Registry.Authorizer`) replaces the built-in one. With neither, every permissioned action is denied. A table without a `PmsName` needs only authentication, and `AuthRead(false)`, `AuthWrite(false)` and `Public()` make actions public.
 - The package imports no auth module. Supply the caller with `Registry.Principals` (`access.FrameworkPrincipals` reads Laravel for Go's guard, and `sp-jwt-go` plugs in from the host), and use `Registry.SuperAdmin` to name callers that bypass checks.
@@ -41,7 +41,7 @@ Switch `SP_LARAVEL_API_AUDIT_LOG_ENABLED=true`. Built-in read-only `sp_audit_log
 
 ## Webhooks
 
-Switch `SP_LARAVEL_API_WEBHOOKS_ENABLED=true`. Tables `sp_webhook_endpoints`, `sp_webhook_subscriptions` and `sp_webhook_deliveries`. Shared behaviour: [Webhooks](/guide/module-webhooks).
+Switch `SP_LARAVEL_API_WEBHOOKS_ENABLED=true`. Tables `sp_webhook_endpoints`, `sp_webhook_subscriptions` and `sp_webhook_deliveries`. Shared behaviour: [Webhooks](/guide/modules/module-webhooks).
 
 - Deliveries are signed: `X-Webhook-Signature` is a lowercase hex HMAC-SHA256 of the exact body (encoded like PHP `json_encode`), sent with `X-Webhook-Event: table.action`. There is no prefix or timestamp, so existing verifiers keep working.
 - Endpoint URLs pass an SSRF check at send time (as in PHP, not at save time), with DNS pinned to the validated address, no proxy and no redirects.
@@ -70,7 +70,7 @@ Switch `SP_BROADCAST_EVENTS=true`. Record events go to `private-tenant.{id}` (`p
 
 ## OpenAPI, docs UI and exporters
 
-Switch `SP_LARAVEL_API_DOCS_ENABLED` (on by default). Live OpenAPI 3.0.3, `llms.txt` and a Scalar UI at `/api-docs`, plus Bruno and Postman collection export. Shared behaviour: [API client exporters](/guide/module-api-clients).
+Switch `SP_LARAVEL_API_DOCS_ENABLED` (on by default). Live OpenAPI 3.0.3, `llms.txt` and a Scalar UI at `/api-docs`, plus Bruno and Postman collection export. Shared behaviour: [API client exporters](/guide/modules/module-api-clients).
 
 - `SP_LARAVEL_API_DOCS_ENABLED=false` removes the docs routes entirely.
 - Private docs make `/{api}/docs/*` answer `404` and require authentication for the OpenAPI JSON.
@@ -78,7 +78,7 @@ Switch `SP_LARAVEL_API_DOCS_ENABLED` (on by default). Live OpenAPI 3.0.3, `llms.
 
 ## MCP
 
-Shared behaviour: [MCP support](/guide/module-mcp).
+Shared behaviour: [MCP support](/guide/modules/module-mcp).
 
 Two endpoints, both off by default:
 

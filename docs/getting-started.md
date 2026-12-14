@@ -38,30 +38,31 @@ There are no build tags or feature flags. Every module is compiled in and switch
 
 ## Register the package
 
-Define a table in code and list the package in your application's options:
+Define a table in code and list the package in your application's options. This is `examples/quickstart/quickstart.go`, which the test suite compiles:
 
 ```go
 import (
-    spapi "github.com/sopheak/sp-api-go"
-    "github.com/sopheak/sp-api-go/schema"
-    laravel "go.laravel.com"
+	laravel "go.laravel.com"
+
+	spapi "github.com/sopheak/sp-api-go"
+	"github.com/sopheak/sp-api-go/schema"
 )
 
+// Options lists the package and registers one table.
 func Options() laravel.Options {
-    return laravel.Options{
-        Packages: []laravel.Package{
-            spapi.New(func(r *spapi.Registry) {
-                r.RegisterTable(
-                    schema.NewTable("customers").
-                        Column("name", schema.TypeText).
-                        Column("total", schema.TypeNumber).
-                        Searchable("name").
-                        SoftDeletes(true),
-                )
-            }),
-        },
-        // ...
-    }
+	return laravel.Options{
+		Packages: []laravel.Package{
+			spapi.New(func(r *spapi.Registry) {
+				r.RegisterTable(
+					schema.NewTable("customers").
+						Column("name", schema.TypeText).
+						Column("total", schema.TypeNumber).
+						Searchable("name").
+						SoftDeletes(true),
+				)
+			}),
+		},
+	}
 }
 ```
 
@@ -87,15 +88,16 @@ go run . sp-api:generate-tables --dir tables                    # one file per e
 
 Both refresh `tables/register_all.go`. See [Console commands](./console-commands#scaffolding-tables).
 
-## Set up and validate
+## First run
 
 ```bash
-go run . sp-api:setup      # explains the environment keys and next steps
-go run . migrate
-go run . sp-api:validate   # checks configuration, database and tables
+go run . sp-api:setup                          # explains the environment keys, the layout and the next steps
+go run . sp-api:generate-tables --dir tables   # optional: one file per table already in the database
+go run . migrate                               # applies the package migrations
+go run . sp-api:validate                       # checks configuration, database and tables
 ```
 
-Replace `go run .` with however you start your application's console. `sp-api:setup` publishes nothing: configuration comes from the environment and migrations come from the package. On a database the PHP package already migrated, `migrate` changes nothing.
+Replace `go run .` with however you start your application's console. `sp-api:setup` publishes nothing: configuration comes from the environment and migrations come from the package. For a new table without a database yet, use `sp-api:make-table` and write the migration yourself. On a database the PHP package already migrated, `migrate` changes nothing. Pass `tables.RegisterAll` to `spapi.New` once the `tables/` files exist (see [Folder layout](#folder-layout)).
 
 Audit, webhooks, async bulk and queued broadcasts are queue jobs. Run `queue:work`, or set `QUEUE_CONNECTION=sync` in development.
 
@@ -124,5 +126,5 @@ Pagination is cursor only. Sending `page` is rejected with `422` and `error_code
 
 - [Tables and schema](./tables-and-schema)
 - [Configuration](./configuration)
-- [Error responses](/guide/api-errors-rate-security)
-- [Pagination module](/guide/module-pagination)
+- [Error responses](/guide/api/api-errors-rate-security)
+- [Pagination module](/guide/modules/module-pagination)

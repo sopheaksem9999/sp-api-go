@@ -36,7 +36,7 @@ Run `sp-api:validate` after changing configuration. It checks consistency and pr
 | `SP_PAGINATION_CURSOR_BOUNDARY` | `true` | **Go-only** name. Compute `last_cursor` |
 | `SP_BROADCAST_EVENTS` | `false` | Publish realtime events |
 
-Other framework variables matter too: `DATABASE_URL`, `APP_ENV`, `APP_KEY`, `CACHE_STORE`, `QUEUE_CONNECTION` and `BROADCAST_CONNECTION`. See [Record tenancy](/guide/record-tenancy) for how the tenant is resolved.
+Other framework variables matter too: `DATABASE_URL`, `APP_ENV`, `APP_KEY`, `CACHE_STORE`, `QUEUE_CONNECTION` and `BROADCAST_CONNECTION`. See [Record tenancy](/guide/records/record-tenancy) for how the tenant is resolved.
 
 ## PostgreSQL tenant context
 

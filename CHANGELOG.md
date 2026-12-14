@@ -18,8 +18,11 @@
 
 - `sp-api:make-table` (PHP `sp-api:record`, with its aliases) writes a table stub `tables/NAME_table.go`; `sp-api:generate-tables --dir` writes one file per table; both write or refresh a generated `register_all.go` with `RegisterAll` (opt out with `--no-register-all`); `sp-api:setup` prints the recommended layout (SPAPI-154).
 
+- `examples/quickstart` (the compiled quick start of the guide) and `internal/doccheck` (guide links and anchors) with tests (SPAPI-157).
+
 ### Changed
 
 - Hidden columns in filters, sort, select and `group_by` are ignored like PHP; only `aggregate` and `cursor_column` on a hidden column answer `422`.
 - Error envelopes always carry `errors` as an object; success envelopes carry no `message` key.
 - The OpenAPI document is 3.0.3, like PHP.
+- `docs/getting-started.md`: folder layout, the first-run flow `setup`, `generate-tables --dir`, `migrate`, `validate`, a quick start that is compiled by the test suite, and `/guide/...` links that point at the real pages of the PHP docs (SPAPI-157).

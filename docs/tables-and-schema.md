@@ -86,7 +86,7 @@ When an RPC handler or application service writes directly with SQL, call `spapi
 
 ## Related Docs
 
-- [Apply request filters](/guide/api-apply-request-filters)
-- [Filter operators](/guide/api-filter-operators)
-- [CRUD operations](/guide/api-crud-operations)
-- [Record tenancy](/guide/record-tenancy)
+- [Apply request filters](/guide/api/api-apply-request-filters)
+- [Filter operators](/guide/api/api-filter-operators)
+- [CRUD operations](/guide/api/api-crud-operations)
+- [Record tenancy](/guide/records/record-tenancy)

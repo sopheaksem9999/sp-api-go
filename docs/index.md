@@ -23,7 +23,7 @@ This guide documents the development checkout. It targets Go 1.27+ and `go.larav
 
 | Topic | PHP (`sp-laravel-api`) | Go (`sp-api-go`) |
 | --- | --- | --- |
-| Tables | Config arrays, attributes or a `record` command | `schema.NewTable` builder registered through `spapi.New` |
+| Tables | Config arrays, attributes or the `record` command |  `schema.NewTable` builder registered through `spapi.New` |
 | Envelope | `{ success, error_code, data, meta }` | Same |
 | Filters and includes | PostgREST-style operators | Same |
 | Pagination | Offset and cursor | Cursor only (`page` is `422`) |
@@ -37,11 +37,11 @@ This guide documents the development checkout. It targets Go 1.27+ and `go.larav
 
 These pages are not repeated here. They describe both backends:
 
-- Request filters and operators: [Apply request filters](/guide/api-apply-request-filters), [Filter operators](/guide/api-filter-operators)
-- Pagination and cursors: [Pagination module](/guide/module-pagination)
-- Errors and the error-code taxonomy: [Error responses](/guide/api-errors-rate-security)
-- Tenancy and the `X-Tenant-ID` header: [Record tenancy](/guide/record-tenancy)
-- CRUD, bulk and nested writes: [CRUD operations](/guide/api-crud-operations)
+- Request filters and operators: [Apply request filters](/guide/api/api-apply-request-filters), [Filter operators](/guide/api/api-filter-operators)
+- Pagination and cursors: [Pagination module](/guide/modules/module-pagination)
+- Errors and the error-code taxonomy: [Error responses](/guide/api/api-errors-rate-security)
+- Tenancy and the `X-Tenant-ID` header: [Record tenancy](/guide/records/record-tenancy)
+- CRUD, bulk and nested writes: [CRUD operations](/guide/api/api-crud-operations)
 - Client SDKs for JavaScript, Dart and Flutter: [Client SDKs](/sp-laravel-api-front)
 
 ## Where to go next

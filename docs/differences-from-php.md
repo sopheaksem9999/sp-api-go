@@ -88,7 +88,7 @@ The Pusher Channels cloud connection is documented but was not exercised against
 
 ## Related Docs
 
-- [Error responses](/guide/api-errors-rate-security)
-- [Pagination module](/guide/module-pagination)
+- [Error responses](/guide/api/api-errors-rate-security)
+- [Pagination module](/guide/modules/module-pagination)
 - [Modules](./modules)
 - [Store requirements](./store-requirements)
