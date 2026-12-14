@@ -16,6 +16,12 @@ Steps:
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-14
+
+### Fixed
+
+- Fixed PostgreSQL 18 CI fixtures. The row-level security test provisions a temporary authenticated login, the MCP invoice fixture picks its DDL by dialect, and stdio and tenant-isolation checks avoid overlapping transactions on the shared PostgreSQL fixture.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
