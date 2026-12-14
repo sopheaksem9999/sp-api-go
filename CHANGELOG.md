@@ -1,5 +1,19 @@
 # Changelog
 
+## Releasing
+
+This repo has no release workflow and nothing here creates tags: the owner tags by hand.
+
+1. Work on `develop`. Run `gofmt -l .` (empty), `go vet ./...` and `go test -race -count=1 ./...`; CI (`.github/workflows/ci.yml`) runs the same plus the PostgreSQL live tests.
+2. On `develop`, rename `## Unreleased` below to `## [X.Y.Z] - date`, keep an empty `## Unreleased`, and commit `chore(release): X.Y.Z`.
+3. Merge `develop` into `main` locally (`--no-ff`); never merge a feature branch straight into `main`.
+4. The owner pushes `develop` and `main` and tags `main` as `vX.Y.Z` (for a pre-release, `vX.Y.Z-beta.N` on `develop`). Go modules are versioned by that tag alone; there is no version file.
+5. The tag must match the module path (see the open decision below), or `go get` cannot resolve it.
+
+### Open decision for the owner: module path and remote differ
+
+`go.mod` declares `module github.com/sopheak/sp-api-go`, but the remote is `https://github.com/sopheaksem9999/sp-api-go`. `go get github.com/sopheak/sp-api-go` resolves through the `sopheak` GitHub account, not through the `sopheaksem9999` repository, so a tag pushed to the remote is not installable under the declared path. Either create the repository (or a redirect) under `github.com/sopheak/sp-api-go`, or change the module path to `github.com/sopheaksem9999/sp-api-go` (a breaking change for every import, to do before the first tag). This is not decided here: the module path is unchanged, and `sp-jwt-go` and the Rust counterpart should follow whichever is chosen.
+
 ## Unreleased
 
 ### Added
@@ -27,3 +41,4 @@
 - The OpenAPI document is 3.0.3, like PHP.
 - `docs/getting-started.md`: folder layout, the first-run flow `setup`, `generate-tables --dir`, `migrate`, `validate`, a quick start that is compiled by the test suite, and `/guide/...` links that point at the real pages of the PHP docs (SPAPI-157).
 - Documented that `agent`, `boost` and `make-mcp-*` are PHP-only by design, because Laravel for Go has no Laravel Boost (SPAPI-158).
+- `LICENSE` (MIT) and the CI workflow `.github/workflows/ci.yml`: gofmt, vet, `go test -race`, a coupling guard against `sp-jwt` dependencies, and the PostgreSQL live tests (SPAPI-160).

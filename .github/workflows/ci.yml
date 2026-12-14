@@ -1,0 +1,87 @@
+name: CI
+
+# Runs on every push and pull request to main or develop.
+#
+# - test: gofmt, go vet, the suite with the race detector (SQLite in memory), and the
+#   coupling guard (this package must never depend on an auth package of ours).
+# - postgres: the live PostgreSQL tests. They run when SP_API_TEST_PG_URL is set, which
+#   this job does against a throwaway service container. MySQL/MariaDB has no live tests
+#   (no environment variable selects it), so there is no job for it.
+#
+# This workflow creates no tags and no releases. See CHANGELOG.md for the release process.
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: Coupling guard (no sp-jwt dependency)
+        run: |
+          if go list -deps -test ./... | grep -q sp-jwt; then
+            echo "sp-api-go must not depend on sp-jwt-go or any auth package of ours."
+            exit 1
+          fi
+      - name: go test -race
+        run: go test -race -count=1 ./...
+
+  postgres:
+    name: Live tests (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          # Throwaway database of this job only; it is not reachable from outside the runner.
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sp_api_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SP_API_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/sp_api_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The packages share one database, so run them one at a time.
+      - name: go test -p 1 -race
+        run: go test -p 1 -race -count=1 ./...

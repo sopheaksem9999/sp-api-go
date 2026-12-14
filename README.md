@@ -5,7 +5,7 @@ Config-driven REST API package for [Laravel for Go](https://laravel.com/go/docs/
 It is the Go counterpart of [`sopheak/sp-laravel-api`](https://packagist.org/packages/sopheak/sp-laravel-api) and speaks the same wire contract, so the existing JavaScript, Dart, and Flutter client SDKs work against both backends.
 
 - **Module:** `github.com/sopheak/sp-api-go`
-- **Repository:** [github.com/sopheaksem9999/sp-api-go](https://github.com/sopheaksem9999/sp-api-go)
+- **Repository:** [github.com/sopheaksem9999/sp-api-go](https://github.com/sopheaksem9999/sp-api-go) (open decision: the module path above and this remote differ, see `CHANGELOG.md`)
 - **PHP package (contract owner):** [packagist.org/packages/sopheak/sp-laravel-api](https://packagist.org/packages/sopheak/sp-laravel-api)
 - **Rust counterpart:** [github.com/sopheaksem9999/sp-api-rust](https://github.com/sopheaksem9999/sp-api-rust)
 - **JavaScript / TypeScript SDK:** [`@sokpheak/sp-laravel-api`](https://www.npmjs.com/package/@sokpheak/sp-laravel-api)
@@ -179,4 +179,4 @@ Other modules (audit, attachments, webhooks, MCP, realtime, cache) are configure
 
 ## License
 
-MIT
+MIT, see [`LICENSE`](LICENSE).
