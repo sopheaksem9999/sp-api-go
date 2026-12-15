@@ -16,6 +16,12 @@ Steps:
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- **Trash (soft deletes) for attachments** (SPAPI-171). `SP_ATTACHMENTS_SOFT_DELETES=true` (or `attachments.TablesWith(tenant, uuid, true)`) turns soft deletes on for `sp_attachments` and `sp_attachment_folders`, which then need a host-owned `deleted_at` column. Trashed rows are hidden from every read: lists, folders, record-linked lists (a link to a trashed attachment is dropped), `view`, `download` and `preview` (404), `Core.Find` and linking. A trashed attachment keeps its stored file for restore; only a force delete removes it. Temp-file cleanup and `replace_old` remove rows permanently. `crud.RowsQuery` now hides trashed rows unless `IncludeTrashed` is set. Off by default, so existing hosts are unchanged.
+
 ## [0.2.1] - 2026-12-14
 
 ### Fixed

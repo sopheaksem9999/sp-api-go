@@ -55,7 +55,8 @@ func (c *Core) CleanTemp(ctx context.Context, o CleanOptions) (CleanReport, erro
 	for {
 		page, err := c.rows(ctx, crud.Caller{}, Table, crud.RowsQuery{
 			AnyTenant: true, AfterKey: after, Limit: 200,
-			In: map[string][]any{"visibility": {"temp_private", "temp_public"}},
+			In:             map[string][]any{"visibility": {"temp_private", "temp_public"}},
+			IncludeTrashed: true, // a trashed temporary file still expires
 		})
 		if err != nil {
 			return rep, err
@@ -98,7 +99,6 @@ func (c *Core) removeExpired(ctx context.Context, row Row) error {
 				return err
 			}
 		}
-		_, err = c.Records.Delete(ctx, c.table(Table), caller, id)
-		return err
+		return c.purge(ctx, caller, Table, id)
 	})
 }

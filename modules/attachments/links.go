@@ -168,11 +168,15 @@ func (c *Core) RecordAttachments(ctx context.Context, caller crud.Caller, table,
 	for _, a := range atts {
 		byID[str1(a, "id")] = c.Present(ctx, a)
 	}
+	hideTrashed := c.table(Table).HasSoftDeletes()
 	out := make([]map[string]any, 0, len(links))
 	for _, l := range links {
 		l = Row(crud.Present(c.table(LinksTable), l))
 		if a, ok := byID[str1(l, "attachment_id")]; ok {
 			l["attachment"] = a
+		} else if hideTrashed {
+			// the link has no trash column; it is hidden with its attachment
+			continue
 		} else {
 			l["attachment"] = nil
 		}
@@ -298,7 +302,12 @@ func (t Trigger) BeforeDelete(ctx context.Context, tc triggers.TriggerContext) e
 	if id == "" {
 		return nil
 	}
-	row, err := t.Core.Find(ctx, crud.Caller{TenantID: tc.TenantID}, id)
+	// A trashed row keeps its file so it can be restored; only a permanent
+	// delete removes it.
+	if !tc.Force && t.Core.table(Table).HasSoftDeletes() {
+		return nil
+	}
+	row, err := t.Core.find(ctx, crud.Caller{TenantID: tc.TenantID}, id, true)
 	if err != nil {
 		var e *Error
 		var env *envelope.Error
