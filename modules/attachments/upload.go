@@ -371,7 +371,7 @@ func (c *Core) dropReplaced(ctx context.Context, caller crud.Caller, old []Row) 
 		if len(others) > 0 {
 			continue
 		}
-		if _, err := c.Records.Delete(ctx, c.table(Table), caller, attID); err != nil {
+		if err := c.purge(ctx, caller, Table, attID); err != nil {
 			var env *envelope.Error
 			if errors.As(err, &env) && env.Status == http.StatusNotFound {
 				continue

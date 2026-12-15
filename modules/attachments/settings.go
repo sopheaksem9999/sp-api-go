@@ -33,13 +33,17 @@ type Settings struct {
 	DiskPublic  string // SP_ATTACHMENTS_DISK_PUBLIC: the disk of `public` and `temp_public` files
 	DiskPrivate string // SP_ATTACHMENTS_DISK_PRIVATE: the disk of `private` and `temp_private` files
 
-	MaxUploadBytes     int64                // SP_ATTACHMENTS_MAX_UPLOAD_KB (kilobytes, PHP `max_upload_size`)
-	TempLifetime       int                  // SP_ATTACHMENTS_TEMP_LIFETIME_MINUTES
-	DefaultTempVis     string               // SP_ATTACHMENTS_DEFAULT_TEMP_VISIBILITY
-	MaxTempTimeoutMin  int                  // SP_ATTACHMENTS_MAX_TEMP_TIMEOUT_MINUTES
-	ProtectTempPublic  bool                 // SP_ATTACHMENTS_PROTECT_TEMP_PUBLIC_VIA_DOWNLOAD
-	URLStrategy        string               // SP_ATTACHMENTS_URL_STRATEGY: auto, api, temporary, direct
-	TemporaryURLTTL    int                  // SP_ATTACHMENTS_TEMPORARY_URL_TTL_MINUTES
+	MaxUploadBytes    int64  // SP_ATTACHMENTS_MAX_UPLOAD_KB (kilobytes, PHP `max_upload_size`)
+	TempLifetime      int    // SP_ATTACHMENTS_TEMP_LIFETIME_MINUTES
+	DefaultTempVis    string // SP_ATTACHMENTS_DEFAULT_TEMP_VISIBILITY
+	MaxTempTimeoutMin int    // SP_ATTACHMENTS_MAX_TEMP_TIMEOUT_MINUTES
+	ProtectTempPublic bool   // SP_ATTACHMENTS_PROTECT_TEMP_PUBLIC_VIA_DOWNLOAD
+	URLStrategy       string // SP_ATTACHMENTS_URL_STRATEGY: auto, api, temporary, direct
+	TemporaryURLTTL   int    // SP_ATTACHMENTS_TEMPORARY_URL_TTL_MINUTES
+	// SoftDeletes turns soft deletes on for sp_attachments and sp_attachment_folders
+	// (SP_ATTACHMENTS_SOFT_DELETES, off by default). The host owns the `deleted_at`
+	// column. Trashed rows are hidden from every read and keep their file.
+	SoftDeletes        bool                 // SP_ATTACHMENTS_SOFT_DELETES
 	FolderDeleteStrict bool                 // SP_ATTACHMENTS_FOLDER_DELETE_STRATEGY=restrict
 	ValidateFolder     bool                 // SP_ATTACHMENTS_VALIDATE_FOLDER_EXISTS
 	ValidateRecord     bool                 // SP_ATTACHMENTS_VALIDATE_RECORD_EXISTS
@@ -85,6 +89,7 @@ func ReadSettings(env *config.Env) Settings {
 		ProtectTempPublic:  env.Bool("SP_ATTACHMENTS_PROTECT_TEMP_PUBLIC_VIA_DOWNLOAD", false),
 		URLStrategy:        env.String("SP_ATTACHMENTS_URL_STRATEGY", "auto"),
 		TemporaryURLTTL:    env.Int("SP_ATTACHMENTS_TEMPORARY_URL_TTL_MINUTES", 5),
+		SoftDeletes:        env.Bool("SP_ATTACHMENTS_SOFT_DELETES", false),
 		FolderDeleteStrict: strings.EqualFold(env.String("SP_ATTACHMENTS_FOLDER_DELETE_STRATEGY", "legacy"), "restrict"),
 		ValidateFolder:     env.Bool("SP_ATTACHMENTS_VALIDATE_FOLDER_EXISTS", false),
 		ValidateRecord:     env.Bool("SP_ATTACHMENTS_VALIDATE_RECORD_EXISTS", false),

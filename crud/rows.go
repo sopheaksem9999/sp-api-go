@@ -24,6 +24,10 @@ type RowsQuery struct {
 	// AnyTenant reads across tenants (a cleanup job has no request). Rows carry
 	// their tenant column; act on them through a Caller for that tenant.
 	AnyTenant bool
+	// IncludeTrashed also returns soft-deleted rows of a table with soft deletes
+	// (a cleanup or a permanent removal); by default they are hidden, as in every
+	// other read. It changes nothing for a table without soft deletes.
+	IncludeTrashed bool
 	// Limit caps the result; 0 is no cap. Rows come back in primary key order.
 	Limit int
 }
@@ -46,6 +50,9 @@ func (s *Service) Rows(ctx context.Context, t *schema.TableSchema, c Caller, q R
 			cols = append(cols, t.Name()+"."+col.Name)
 		}
 		stmt := s.table(ctx, t, ts).Select(cols...)
+		if !q.IncludeTrashed {
+			stmt = withTrashed(t, stmt, trashedNone)
+		}
 		for col, v := range q.Equal {
 			stmt = s.eq(ctx, stmt, t.Name(), col, v)
 		}

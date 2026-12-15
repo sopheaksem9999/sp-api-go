@@ -208,11 +208,17 @@ func (c *Core) rows(ctx context.Context, caller crud.Caller, table string, q cru
 
 // Find loads the attachment with id within the caller's tenant. A missing id, a
 // malformed one and another tenant's all give the same *Error (KindNotFound).
+// A trashed attachment (soft deletes on) is not found.
 func (c *Core) Find(ctx context.Context, caller crud.Caller, id string) (Row, error) {
+	return c.find(ctx, caller, id, false)
+}
+
+// find is Find that can also see a trashed row, for the removal of its file.
+func (c *Core) find(ctx context.Context, caller crud.Caller, id string, withTrashed bool) (Row, error) {
 	if !c.ValidID(id) {
 		return nil, errNotFound()
 	}
-	rows, err := c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"id": strings.ToLower(id)}, Limit: 1})
+	rows, err := c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"id": strings.ToLower(id)}, Limit: 1, IncludeTrashed: withTrashed})
 	if err != nil {
 		return nil, err
 	}
@@ -274,6 +280,21 @@ func (c *Core) List(ctx context.Context, caller crud.Caller, f ListFilter) (rows
 		next = str1(got[len(got)-1], "id")
 	}
 	return got, next, nil
+}
+
+// purge removes a row this module made or expired itself (a replaced file's
+// row, an expired temporary file) for good. With soft deletes on a plain delete
+// would only trash it and leave a tombstone for a file that is gone, so it
+// force-deletes; the link table and a module without soft deletes delete as usual.
+func (c *Core) purge(ctx context.Context, caller crud.Caller, table, id string) error {
+	t := c.table(table)
+	var err error
+	if t.HasSoftDeletes() {
+		_, err = c.Records.ForceDelete(ctx, t, caller, id)
+	} else {
+		_, err = c.Records.Delete(ctx, t, caller, id)
+	}
+	return err
 }
 
 // FirstLink is the first link of an attachment, "" values when it has none.

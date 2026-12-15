@@ -117,6 +117,7 @@ The tenant setting is applied per transaction (there is no session mode). See [S
 | `SP_ATTACHMENTS_READ_RESIZE_CACHE` | `false` | Cache resized images (disk `SP_ATTACHMENTS_READ_RESIZE_CACHE_DISK`, default `public`; TTL `SP_ATTACHMENTS_READ_RESIZE_CACHE_TTL_MINUTES`, default `10080`; `SP_ATTACHMENTS_READ_RESIZE_CACHE_MAX_AGE`, default `0`) |
 | `SP_ATTACHMENTS_IMAGE_SIZES` | empty | Named image sizes |
 | `SP_ATTACHMENTS_FOLDER_DELETE_STRATEGY` | `legacy` | `legacy` or `restrict` |
+| `SP_ATTACHMENTS_SOFT_DELETES` | `false` | Trash for `sp_attachments` and `sp_attachment_folders`; needs a host-owned `deleted_at` column on both (see [Trash](/modules#trash-soft-deletes)) |
 | `SP_ATTACHMENTS_VALIDATE_FOLDER_EXISTS` | `false` | Require a folder to exist |
 | `SP_ATTACHMENTS_VALIDATE_RECORD_EXISTS` | `false` | Require the linked record to exist |
 | `SP_ATTACHMENTS_FAIL_UNKNOWN_RECORD_TABLES` | `false` | Refuse links to unregistered tables |
