@@ -198,9 +198,9 @@ func CreateAttachmentTables(t testing.TB, client *laraveltest.Client, tenant boo
 	for _, ddl := range []string{
 		`create table sp_attachments (id ` + uuid + `, ` + tc + `folder_id ` + str + `, title ` + str + `, caption text, disk ` + str + ` not null,
 			path ` + str + ` not null, filename ` + str + ` not null, mime_type ` + str + ` not null, size bigint not null,
-			visibility ` + str + ` not null default 'private', temp_timeout ` + ts + `, created_at ` + ts + `, updated_at ` + ts + `)`,
+			visibility ` + str + ` not null default 'private', temp_timeout ` + ts + `, created_at ` + ts + `, updated_at ` + ts + `, deleted_at ` + ts + `)`,
 		`create table sp_attachment_folders (id ` + uuid + `, ` + tc + `name ` + str + ` not null, parent_id ` + str + `, scope ` + str + ` not null default 'internal',
-			visibility ` + str + ` not null default 'private', owner_type ` + str + `, owner_id ` + str + `, metadata ` + js + `, created_at ` + ts + `, updated_at ` + ts + `)`,
+			visibility ` + str + ` not null default 'private', owner_type ` + str + `, owner_id ` + str + `, metadata ` + js + `, created_at ` + ts + `, updated_at ` + ts + `, deleted_at ` + ts + `)`,
 		`create table sp_attachment_links (id ` + link + `, ` + tc + `attachment_id ` + str + ` not null, record_id ` + str + ` not null,
 			record_type ` + str + ` not null, collection_name ` + str + `, created_at ` + ts + `, updated_at ` + ts + `)`,
 	} {

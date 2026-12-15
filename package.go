@@ -464,7 +464,7 @@ func (p *Package) registerBuiltinTables(cfg Config) error {
 		if cfg.EnableTenantID {
 			tenant = cfg.TenantColumn
 		}
-		tables = append(tables, attachments.Tables(tenant, cfg.IDType == "uuid")...)
+		tables = append(tables, attachments.TablesWith(tenant, cfg.IDType == "uuid", cfg.Attachments.SoftDeletes)...)
 	}
 	for _, t := range tables {
 		if _, taken := p.registry.tables.Get(t.Name()); taken {

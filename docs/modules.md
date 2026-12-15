@@ -60,6 +60,10 @@ Switch `SP_ATTACHMENTS_ENABLED` (on by default, so the three attachment tables m
 - Resizing is pure Go. WebP is decoded and encoded (the encoder is lossless, PHP's is lossy).
 - A reused completed upload token answers `422` / `10004`, never `409`.
 
+### Trash (soft deletes)
+
+Set `SP_ATTACHMENTS_SOFT_DELETES=true` to move deleted attachments and folders to the trash instead of removing the row. The host owns the `deleted_at` column (nullable timestamp) on `sp_attachments` and `sp_attachment_folders`; the link table has no trash column and is unchanged. Trashed rows are hidden from lists, folder reads, record-linked lists (a link to a trashed attachment is dropped from the response), `view`, `download`, `preview` and linking (`404`). Trashing keeps the stored file, so `POST /sp_attachments/{id}/restore` brings the attachment back with its file; `DELETE /sp_attachments/{id}/force` removes row and file. Expired temporary files and files replaced by `replace_old` are removed permanently, leaving no trashed row behind. Off by default; with it off nothing changes.
+
 ## Realtime
 
 Switch `SP_BROADCAST_EVENTS=true`. Record events go to `private-tenant.{id}` (`private-tenant.global` with no tenant) as `{table}.{action}` through `broadcast.Send`.

@@ -16,6 +16,15 @@ func IsAttachmentTable(name string) bool {
 // stale): UUIDs under SP_API_ID_TYPE=uuid, else integers. The link table always
 // keeps an integer key.
 func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
+	return TablesWith(tenantColumn, uuidKeys, false)
+}
+
+// TablesWith is Tables with softDeletes (SP_ATTACHMENTS_SOFT_DELETES): the
+// attachment and folder tables then expect a host-owned `deleted_at` column,
+// hide trashed rows from every read and soft-delete over CRUD. The link table
+// has no trash column and stays off; a link to a trashed attachment is hidden
+// because the attachment is.
+func TablesWith(tenantColumn string, uuidKeys, softDeletes bool) []*schema.TableSchema {
 	key := schema.IDInt
 	if uuidKeys {
 		key = schema.IDUUID
@@ -37,13 +46,13 @@ func Tables(tenantColumn string, uuidKeys bool) []*schema.TableSchema {
 			Detail("size", schema.ColumnInfo{DBType: "integer"}). // documentation only (PHP integer)
 			Hidden("disk", "path").Required("disk", "path", "filename", "mime_type", "size", "visibility").
 			Default("visibility", "private").Searchable("title", "filename").
-			Disable("create")),
+			Disable("create").SoftDeletes(softDeletes)),
 		stamps(schema.NewTable(FoldersTable).IDType(key).PmsName("attachment").
 			Column("name", schema.TypeText).Column("parent_id", schema.TypeText).Column("scope", schema.TypeText).
 			Column("visibility", schema.TypeText).Column("owner_type", schema.TypeText).Column("owner_id", schema.TypeText).
 			Column("metadata", schema.TypeJSON).
 			Required("name", "scope", "visibility").Default("scope", "internal").Default("visibility", "private").
-			Searchable("name")),
+			Searchable("name").SoftDeletes(softDeletes)),
 		// the link key is an integer (int32 in PHP's document) whatever the id type
 		stamps(schema.NewTable(LinksTable).PmsName("attachment").
 			Column("id", schema.TypeNumber).Detail("id", schema.ColumnInfo{DBType: "integer"}).
