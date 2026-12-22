@@ -22,8 +22,23 @@ import (
 	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
-// ProtocolVersion is the one MCP revision the server speaks.
+// ProtocolVersion is the MCP revision of a client that names none: it predates
+// negotiation.
 const ProtocolVersion = "2024-11-05"
+
+// protocolVersions are the revisions the server speaks, newest last.
+var protocolVersions = []string{ProtocolVersion, "2025-03-26", "2025-06-18", "2025-11-25"}
+
+// negotiateProtocol is the client's revision when spoken, else the newest.
+func negotiateProtocol(requested any) string {
+	switch v, _ := requested.(string); {
+	case requested == nil:
+		return ProtocolVersion
+	case slices.Contains(protocolVersions, v):
+		return v
+	}
+	return protocolVersions[len(protocolVersions)-1]
+}
 
 const (
 	maxToolName  = 128
@@ -139,7 +154,7 @@ func (s *Server) route(ctx context.Context, schemaOnly bool, m protocol.Message)
 	switch m.Method {
 	case "initialize":
 		return map[string]any{
-			"protocolVersion": ProtocolVersion,
+			"protocolVersion": negotiateProtocol(m.Params["protocolVersion"]),
 			"capabilities": map[string]any{
 				"resources": map[string]any{"subscribe": false, "listChanged": false},
 				"tools":     map[string]any{"listChanged": false},

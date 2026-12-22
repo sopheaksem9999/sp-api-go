@@ -82,13 +82,13 @@ func TestBatchOrderNotificationsAndNoContent(t *testing.T) {
 		t.Fatalf("%d %s", out.Status, raw)
 	}
 	out, _ = serve(t, `{"jsonrpc":"2.0","method":"ping"}`)
-	if out.Status != 204 || out.Body != nil {
+	if out.Status != 202 || out.Body != nil {
 		t.Fatalf("notification: %+v", out)
 	}
 	// tools/call as a notification never runs.
 	ran := false
 	d := protocol.Dispatcher{Handle: func(context.Context, protocol.Message) (any, error) { ran = true; return nil, nil }}
-	if out := d.Serve(context.Background(), []byte(`{"jsonrpc":"2.0","method":"tools/call","params":{}}`)); out.Status != 204 || ran {
+	if out := d.Serve(context.Background(), []byte(`{"jsonrpc":"2.0","method":"tools/call","params":{}}`)); out.Status != 202 || ran {
 		t.Fatalf("ran=%v %+v", ran, out)
 	}
 }

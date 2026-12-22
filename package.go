@@ -346,8 +346,19 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		TenantHeader: cfg.TenantHeader, DefaultPerPage: cfg.DefaultPerPage,
 	}
 	app.Commands(&mcp.Command{Server: p.mcp, Input: p.registry.mcpStdin})
+	discovery := cfg.MCP.DataEnabled && cfg.MCP.OAuth.Enabled()
+	if discovery {
+		app.Middleware(func(m *laravel.Middleware) {
+			m.Global.Prepend(p.mcp.ChallengeMiddleware(prefix+"/mcp", prefix+"/mcp/message"))
+		})
+	}
 	p.registerCommands(app, cfg, dispatcher)
 	app.Bare(func(route *routing.Router, _ *config.Config) {
+		if discovery {
+			metadata := p.mcp.MetadataHandler()
+			route.Handle("GET "+mcp.ResourceMetadataPath, metadata)
+			route.Handle("GET "+mcp.ResourceMetadataPath+"/{path...}", metadata)
+		}
 		api := route.Prefix(prefix).Middleware(handlers.Tenant(cfg.TenantHeader, cfg.EnableTenantID)).JSON()
 		if p.files != nil {
 			// The attachment URLs a generic read adds are absolute: they need the
