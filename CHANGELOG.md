@@ -16,6 +16,16 @@ Steps:
 
 ## Unreleased
 
+### Added
+
+- **MCP OAuth 2.1 protected resource** (SPAPI-175). `SP_MCP_OAUTH_*` serves RFC 9728 metadata and puts `resource_metadata` challenges on `401` and `insufficient_scope` on `403` of the data endpoints.
+- **Tool allowlist and granted tenant set** on `mcp.Principal` (`AllowedTools`, `Tenants`, `sp_api_list_granted_tenants`). Unkeyed `mcp.Principal` literals no longer compile.
+
+### Changed
+
+- `initialize` negotiates the MCP protocol version (`2024-11-05` to `2025-11-25`); a client that names none still gets `2024-11-05`.
+- A notification-only `POST` answers `202` instead of `204`.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

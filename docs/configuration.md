@@ -169,6 +169,10 @@ The cache uses the application's cache store. A store shared by every instance (
 | `SP_MCP_REQUEST_DEADLINE` | `60` | Seconds a whole request may run |
 | `SP_MCP_SCHEMA_FAILURE_LIMIT` | `10` | Failed token attempts per minute before `429`; `0` is off |
 | `SP_MCP_ALLOWED_ORIGINS` | empty | Browser origins allowed to call the HTTP endpoints. See [Modules](./modules#mcp) |
+| `SP_MCP_OAUTH_RESOURCE` | unset | Public URL of the data endpoint as an OAuth protected resource. See [Modules](./modules#mcp-oauth-protected-resource) |
+| `SP_MCP_OAUTH_AUTHORIZATION_SERVERS` | empty | Comma-separated authorization server issuers |
+| `SP_MCP_OAUTH_SCOPES_SUPPORTED` | empty | Comma-separated scopes advertised to clients |
+| `SP_MCP_OAUTH_RESOURCE_METADATA_URL` | derived | Metadata URL named by the challenges; by default `<origin>/.well-known/oauth-protected-resource<path>` of the resource |
 | `SP_MCP_ATTACHMENTS` | `false` | Expose the six MCP attachment tools (`attachment_*`); requires `SP_ATTACHMENTS_ENABLED=true` |
 | `SP_MCP_ATTACHMENTS_MAX_INLINE_READ_BYTES` | `262144` | Max bytes returned inline by `attachment_read` |
 | `SP_MCP_ATTACHMENTS_MAX_INLINE_UPLOAD_BYTES` | `1048576` | Max decoded bytes accepted by `attachment_upload` |

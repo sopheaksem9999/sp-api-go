@@ -66,7 +66,7 @@ These were checked against PHP and left alone even where a different choice was 
 - Audit rows carry the cast record, like PHP.
 - Permission role assignments are never tenant filtered (a PHP quirk); `tenant_scoped` filters direct permissions only.
 - MCP rate limits apply only to a principal with a rate-limit key.
-- MCP protocol version `2024-11-05`, and `GET /mcp/sse` answers `405`.
+- MCP protocol versions `2024-11-05` to `2025-11-25` are negotiated, a notification-only `POST` answers `202`, and `GET /mcp/sse` answers `405`.
 - RLS is enabled without `FORCE`, and a missing tenant setting sees every row.
 - Webhook ports are not restricted and the signature has no prefix or timestamp.
 - Unknown or non-filterable filter columns are ignored; `like` does not escape `%` or `_`.

@@ -91,6 +91,35 @@ Two endpoints, both off by default:
 
 Exposure defaults are stricter than PHP: `SP_MCP_MODE=allowlist` shows only tables with `MCP(true)`, `SP_MCP_READ_ONLY=true` removes write tools, and a set schema token must be at least 16 bytes with 8 distinct bytes. A principal with no rate-limit key is never limited, as in PHP.
 
+### MCP principal
+
+The host's authentication middleware can narrow a caller with `mcp.WithPrincipal`:
+
+```go
+ctx = mcp.WithPrincipal(r.Context(), mcp.Principal{
+	Scopes:       []string{"mcp:read"},
+	RateLimitKey: key.ID,
+	AllowedTools: []string{"list_orders", "read_orders", "sp_api_list_endpoints"},
+	Tenants: []mcp.Tenant{
+		{ID: "1", Name: "North", Aliases: []string{"NTH"}},
+		{ID: "2", Name: "South"},
+	},
+})
+```
+
+- `AllowedTools` limits discovery and execution to the named tools; another tool answers `-32601`. Resources and endpoint descriptions stop at the tables that the `list_`, `read_`, `create_`, `update_` and `delete_` names mention. `nil` is no restriction, an empty list allows nothing. It does not restrict relations that an allowed read includes; table permissions still apply to those.
+- `Tenants` grants a set of tenants. The `tenantId` argument picks one per call, by id, name or alias, and the request's tenant header is not consulted. With one tenant the argument is optional. A read plan takes one `tenantId` beside its steps. `sp_api_list_granted_tenants` returns the set; an allowlist must name it for the caller to see it. `nil` keeps the request's tenant, an empty list grants none.
+
+### MCP OAuth protected resource
+
+Set any of `SP_MCP_OAUTH_RESOURCE`, `SP_MCP_OAUTH_AUTHORIZATION_SERVERS` or `SP_MCP_OAUTH_RESOURCE_METADATA_URL` to publish the data endpoints as an OAuth 2.1 protected resource (RFC 9728):
+
+- `GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/{path}` serve the metadata.
+- A `401` from the data endpoints, including one from your own middleware, carries `WWW-Authenticate: Bearer resource_metadata="..."`, with `scope` when scopes are configured.
+- A principal with neither the read nor the write scope gets `403` with `error="insufficient_scope"`.
+
+The package does not verify tokens: your middleware authenticates the bearer token, checks that it was issued for this resource, and sets the actor and principal. Any authorization server works.
+
 ### MCP read plans
 
 `sp_api_run_plan` runs dependent generated reads under the same caller and tenant over Data MCP HTTP and stdio. Enable it with `SP_MCP_READ_PLAN_ENABLED=true` and set `SP_MCP_READ_PLAN_ALLOWLIST` to a comma-separated list such as `list_orders,read_orders`. The feature is off by default. Only eligible generated reads enter the allowlist. Schema MCP never registers the tool.
