@@ -116,8 +116,11 @@ func (s *Server) callerOf(ctx context.Context) caller {
 	if p, ok := s.Gate.Principal(ctx); ok {
 		c.actor, c.authed = p.ID(), true
 	}
-	c.tenant, _ = handlers.TenantID(ctx)
-	c.tenant = strings.TrimSpace(c.tenant)
+	// With a granted set the request's tenant does not choose: inTenant does.
+	if c.scopes == nil || c.scopes.Tenants == nil {
+		c.tenant, _ = handlers.TenantID(ctx)
+		c.tenant = strings.TrimSpace(c.tenant)
+	}
 	return c
 }
 
@@ -265,17 +268,33 @@ func (s *Server) toolsCall(ctx context.Context, schemaOnly bool, c caller, param
 }
 
 func (s *Server) callTool(ctx context.Context, schemaOnly bool, c caller, name string, args map[string]any) (*toolResult, error) {
+	if !c.scopes.allowsTool(name) {
+		return nil, errNoTool
+	}
+	if name == grantedTenantsName {
+		if schemaOnly || c.scopes == nil || c.scopes.Tenants == nil {
+			return nil, errNoTool
+		}
+		if !s.requireScope(c, false) {
+			return nil, errForbidden
+		}
+		return listGrantedTenants(c.scopes.Tenants), nil
+	}
 	if slices.Contains(schemaToolNames, name) {
 		if !s.requireScope(c, false) {
 			return nil, errForbidden
 		}
-		return s.callSchemaTool(name, args, schemaOnly), nil
+		return s.callSchemaTool(name, args, schemaOnly, c.scopes), nil
 	}
 	if schemaOnly {
 		return nil, errNoTool
 	}
 	if name == readPlanName {
 		return s.callReadPlan(ctx, c, args)
+	}
+	ctx, c, args, terr := s.inTenant(ctx, c, args)
+	if terr != nil {
+		return nil, terr
 	}
 	if t := attachmentTool(name); t != nil {
 		return s.callAttachmentTool(ctx, c, t, args)
