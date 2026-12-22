@@ -38,6 +38,10 @@ func TestProtectedResourceMetadata(t *testing.T) {
 			t.Errorf("%s: %s", path, mustJSON(got))
 		}
 	}
+}
+
+// Its own test: on PostgreSQL a second app of one test waits for the first one's transaction.
+func TestWithoutOAuthThereIsNoMetadata(t *testing.T) {
 	newApp(t, nil, nil).Get(wellKnown).AssertNotFound()
 }
 
