@@ -170,7 +170,7 @@ func (d Dispatcher) Serve(ctx context.Context, body []byte) Outcome {
 	}
 	switch {
 	case len(answers) == 0:
-		return Outcome{Status: http.StatusNoContent}
+		return Outcome{Status: http.StatusAccepted}
 	case batch:
 		return Outcome{Status: http.StatusOK, Body: answers}
 	}

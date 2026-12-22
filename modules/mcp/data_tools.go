@@ -161,12 +161,19 @@ func (s *Server) tools(schemaOnly bool, scopes *Principal) []tool {
 	if !schemaOnly {
 		all = append(all, s.dataTools()...)
 		all = append(all, s.attachmentTools()...)
-		if names := s.planTools(); len(names) != 0 {
+		if names := s.planTools(scopes); len(names) != 0 {
 			all = append(all, planDefinition(names, s.Settings.ReadPlan))
 		}
 	}
+	granted := !schemaOnly && scopes != nil && scopes.Tenants != nil
+	if granted {
+		all = append(all, grantedTenantsTool())
+	}
 	out := all[:0:0]
 	for _, t := range all {
+		if !scopes.allowsTool(t.name) {
+			continue
+		}
 		if scopes != nil {
 			if t.writes() && !s.Settings.CanWrite(scopes) || !t.writes() && !s.Settings.CanRead(scopes) {
 				continue
@@ -176,6 +183,9 @@ func (s *Server) tools(schemaOnly bool, scopes *Principal) []tool {
 					continue
 				}
 			}
+		}
+		if granted {
+			t = selectingTenant(t, len(scopes.Tenants))
 		}
 		out = append(out, t)
 	}
@@ -189,7 +199,7 @@ func (s *Server) resources(scopes *Principal) []any {
 		return out
 	}
 	for _, t := range s.Records.Tables().List() {
-		if !usableTableName(t.Name()) || s.reservedTable(t.Name()) || !s.Settings.Visible(t) {
+		if !usableTableName(t.Name()) || s.reservedTable(t.Name()) || !s.Settings.Visible(t) || !scopes.allowsTable(t.Name()) {
 			continue
 		}
 		out = append(out, map[string]any{
@@ -209,7 +219,7 @@ func (s *Server) readResource(uri string, c caller) (any, error) {
 		return nil, rpcErr(protocol.InternalError, "Invalid resource URI")
 	}
 	t, found := s.Records.Tables().Get(table)
-	if !found || !usableTableName(table) || s.reservedTable(table) || !s.Settings.Visible(t) {
+	if !found || !usableTableName(table) || s.reservedTable(table) || !s.Settings.Visible(t) || !c.scopes.allowsTable(table) {
 		return nil, rpcErr(protocol.InternalError, "Resource not found")
 	}
 	data := map[string]any{

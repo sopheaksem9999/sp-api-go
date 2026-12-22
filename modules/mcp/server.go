@@ -22,8 +22,23 @@ import (
 	"github.com/sopheaksem9999/sp-api-go/schema"
 )
 
-// ProtocolVersion is the one MCP revision the server speaks.
+// ProtocolVersion is the MCP revision of a client that names none: it predates
+// negotiation.
 const ProtocolVersion = "2024-11-05"
+
+// protocolVersions are the revisions the server speaks, newest last.
+var protocolVersions = []string{ProtocolVersion, "2025-03-26", "2025-06-18", "2025-11-25"}
+
+// negotiateProtocol is the client's revision when spoken, else the newest.
+func negotiateProtocol(requested any) string {
+	switch v, _ := requested.(string); {
+	case requested == nil:
+		return ProtocolVersion
+	case slices.Contains(protocolVersions, v):
+		return v
+	}
+	return protocolVersions[len(protocolVersions)-1]
+}
 
 const (
 	maxToolName  = 128
@@ -116,8 +131,11 @@ func (s *Server) callerOf(ctx context.Context) caller {
 	if p, ok := s.Gate.Principal(ctx); ok {
 		c.actor, c.authed = p.ID(), true
 	}
-	c.tenant, _ = handlers.TenantID(ctx)
-	c.tenant = strings.TrimSpace(c.tenant)
+	// With a granted set the request's tenant does not choose: inTenant does.
+	if c.scopes == nil || c.scopes.Tenants == nil {
+		c.tenant, _ = handlers.TenantID(ctx)
+		c.tenant = strings.TrimSpace(c.tenant)
+	}
 	return c
 }
 
@@ -136,7 +154,7 @@ func (s *Server) route(ctx context.Context, schemaOnly bool, m protocol.Message)
 	switch m.Method {
 	case "initialize":
 		return map[string]any{
-			"protocolVersion": ProtocolVersion,
+			"protocolVersion": negotiateProtocol(m.Params["protocolVersion"]),
 			"capabilities": map[string]any{
 				"resources": map[string]any{"subscribe": false, "listChanged": false},
 				"tools":     map[string]any{"listChanged": false},
@@ -265,17 +283,33 @@ func (s *Server) toolsCall(ctx context.Context, schemaOnly bool, c caller, param
 }
 
 func (s *Server) callTool(ctx context.Context, schemaOnly bool, c caller, name string, args map[string]any) (*toolResult, error) {
+	if !c.scopes.allowsTool(name) {
+		return nil, errNoTool
+	}
+	if name == grantedTenantsName {
+		if schemaOnly || c.scopes == nil || c.scopes.Tenants == nil {
+			return nil, errNoTool
+		}
+		if !s.requireScope(c, false) {
+			return nil, errForbidden
+		}
+		return listGrantedTenants(c.scopes.Tenants), nil
+	}
 	if slices.Contains(schemaToolNames, name) {
 		if !s.requireScope(c, false) {
 			return nil, errForbidden
 		}
-		return s.callSchemaTool(name, args, schemaOnly), nil
+		return s.callSchemaTool(name, args, schemaOnly, c.scopes), nil
 	}
 	if schemaOnly {
 		return nil, errNoTool
 	}
 	if name == readPlanName {
 		return s.callReadPlan(ctx, c, args)
+	}
+	ctx, c, args, terr := s.inTenant(ctx, c, args)
+	if terr != nil {
+		return nil, terr
 	}
 	if t := attachmentTool(name); t != nil {
 		return s.callAttachmentTool(ctx, c, t, args)

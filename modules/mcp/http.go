@@ -69,8 +69,11 @@ func (s *Server) DataHandler() http.Handler {
 			return
 		}
 		if _, ok := s.Gate.Principal(r.Context()); !ok {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.Header().Set("WWW-Authenticate", s.Settings.OAuth.unauthenticatedChallenge())
 			writeRPC(w, http.StatusUnauthorized, protocol.Unauthenticated, "Unauthenticated")
+			return
+		}
+		if s.refuseMissingScope(w, r) {
 			return
 		}
 		s.serve(w, r, d)

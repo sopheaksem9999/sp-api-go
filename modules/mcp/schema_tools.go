@@ -39,9 +39,9 @@ func schemaTools() []tool {
 }
 
 // schemaVisible says the schema tools may describe t.
-func (s *Server) schemaVisible(t *schema.TableSchema, schemaOnly bool) bool {
+func (s *Server) schemaVisible(t *schema.TableSchema, schemaOnly bool, p *Principal) bool {
 	on, set := t.MCPSetting()
-	if !usableTableName(t.Name()) || s.reservedTable(t.Name()) || (set && !on) {
+	if !usableTableName(t.Name()) || s.reservedTable(t.Name()) || (set && !on) || !p.allowsTable(t.Name()) {
 		return false
 	}
 	return schemaOnly || s.Settings.Visible(t)
@@ -50,24 +50,24 @@ func (s *Server) schemaVisible(t *schema.TableSchema, schemaOnly bool) bool {
 // callSchemaTool answers the four schema tools. They describe the API and never
 // touch rows or the caller's data; the schema endpoint shows every table that
 // was not hidden with MCP(false), the data server only those agents may call.
-func (s *Server) callSchemaTool(name string, args map[string]any, schemaOnly bool) *toolResult {
+func (s *Server) callSchemaTool(name string, args map[string]any, schemaOnly bool, p *Principal) *toolResult {
 	// The schema endpoint is the REST view of the API: no exposure mode applies.
 	// The data server's schema tools follow what the caller can actually call.
 	switch name {
 	case "sp_api_list_endpoints":
-		list, msg := s.listEndpoints(args, schemaOnly)
+		list, msg := s.listEndpoints(args, schemaOnly, p)
 		if msg != "" {
 			return errResult(msg)
 		}
 		return okResult(map[string]any{"endpoints": list}, list)
 	case "sp_api_get_endpoint":
-		out, msg := s.getEndpoint(args, schemaOnly)
+		out, msg := s.getEndpoint(args, schemaOnly, p)
 		if msg != "" {
 			return errResult(msg)
 		}
 		return okResult(out, out)
 	case "sp_api_list_permissions":
-		list := s.listPermissions(schemaOnly)
+		list := s.listPermissions(schemaOnly, p)
 		return okResult(map[string]any{"permissions": list}, list)
 	}
 	g := s.guidance()
@@ -95,7 +95,7 @@ func (s *Server) uri(tail string) string {
 	return "/" + s.APIPrefix + "/" + tail
 }
 
-func (s *Server) listEndpoints(args map[string]any, schemaOnly bool) ([]any, string) {
+func (s *Server) listEndpoints(args map[string]any, schemaOnly bool, p *Principal) ([]any, string) {
 	search := ""
 	switch v := args["search"].(type) {
 	case nil:
@@ -109,7 +109,7 @@ func (s *Server) listEndpoints(args map[string]any, schemaOnly bool) ([]any, str
 	}
 	out := []any{}
 	for _, t := range s.Records.Tables().List() {
-		if !s.schemaVisible(t, schemaOnly) {
+		if !s.schemaVisible(t, schemaOnly, p) {
 			continue
 		}
 		table := t.Name()
@@ -158,13 +158,13 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-func (s *Server) getEndpoint(args map[string]any, schemaOnly bool) (map[string]any, string) {
+func (s *Server) getEndpoint(args map[string]any, schemaOnly bool, p *Principal) (map[string]any, string) {
 	name, ok := args["endpoint"].(string)
 	if !ok || name == "" || len(name) > 128 {
 		return nil, "Missing required parameter: endpoint"
 	}
 	t, found := s.Records.Tables().Get(name)
-	if !found || !s.schemaVisible(t, schemaOnly) {
+	if !found || !s.schemaVisible(t, schemaOnly, p) {
 		return nil, "Endpoint not found"
 	}
 	table := t.Name()
@@ -241,7 +241,7 @@ func (s *Server) getEndpoint(args map[string]any, schemaOnly bool) (map[string]a
 	includes := []any{}
 	for _, rel := range t.Relations() {
 		target, ok := s.Records.Tables().Get(rel.Table)
-		if !ok || !s.schemaVisible(target, schemaOnly) {
+		if !ok || !s.schemaVisible(target, schemaOnly, p) {
 			continue
 		}
 		includes = append(includes, map[string]any{
@@ -268,11 +268,11 @@ func (s *Server) getEndpoint(args map[string]any, schemaOnly bool) (map[string]a
 	return out, ""
 }
 
-func (s *Server) listPermissions(schemaOnly bool) []any {
+func (s *Server) listPermissions(schemaOnly bool, p *Principal) []any {
 	out := []any{}
 	seen := map[string]bool{}
 	for _, t := range s.Records.Tables().List() {
-		if !s.schemaVisible(t, schemaOnly) {
+		if !s.schemaVisible(t, schemaOnly, p) {
 			continue
 		}
 		rules := access.RulesFor(t)

@@ -63,6 +63,7 @@ type Settings struct {
 
 	Attachments AttachmentSettings
 	ReadPlan    ReadPlanSettings
+	OAuth       OAuthSettings
 }
 
 // ReadSettings reads the settings from env. It does not validate; see Validate.
@@ -71,11 +72,14 @@ func ReadSettings(env *config.Env) Settings {
 	if mode != ModeAll {
 		mode = ModeAllowlist
 	}
-	var origins []string
-	for _, o := range strings.Split(env.String("SP_MCP_ALLOWED_ORIGINS", ""), ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			origins = append(origins, o)
+	list := func(key string) []string {
+		var out []string
+		for _, item := range strings.Split(env.String(key, ""), ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				out = append(out, item)
+			}
 		}
+		return out
 	}
 	return Settings{
 		SchemaEnabled:      env.Bool("SP_API_MCP_ENABLED", false),
@@ -93,7 +97,13 @@ func ReadSettings(env *config.Env) Settings {
 		MaxPerPage:         env.Int("SP_MCP_MAX_PER_PAGE", 100),
 		RequestDeadline:    time.Duration(env.Int("SP_MCP_REQUEST_DEADLINE", 60)) * time.Second,
 		SchemaFailureLimit: env.Int("SP_MCP_SCHEMA_FAILURE_LIMIT", 10),
-		AllowedOrigins:     origins,
+		AllowedOrigins:     list("SP_MCP_ALLOWED_ORIGINS"),
+		OAuth: OAuthSettings{
+			Resource:             strings.TrimSpace(env.String("SP_MCP_OAUTH_RESOURCE", "")),
+			AuthorizationServers: list("SP_MCP_OAUTH_AUTHORIZATION_SERVERS"),
+			ScopesSupported:      list("SP_MCP_OAUTH_SCOPES_SUPPORTED"),
+			ResourceMetadataURL:  strings.TrimSpace(env.String("SP_MCP_OAUTH_RESOURCE_METADATA_URL", "")),
+		},
 		ReadPlan: ReadPlanSettings{
 			Enabled:              env.Bool("SP_MCP_READ_PLAN_ENABLED", false),
 			Allowlist:            strings.FieldsFunc(env.String("SP_MCP_READ_PLAN_ALLOWLIST", ""), func(r rune) bool { return r == ',' || r == ' ' }),

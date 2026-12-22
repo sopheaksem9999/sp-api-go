@@ -61,6 +61,11 @@ func invoices() *schema.TableSchema {
 
 func newApp(t *testing.T, env map[string]string, perms map[string][]string) *laraveltest.Client {
 	t.Helper()
+	return newAppWith(t, env, perms)
+}
+
+func newAppWith(t *testing.T, env map[string]string, perms map[string][]string, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
 	vars := map[string]string{
 		"SP_RECORD_MCP_ENABLED": "true", "SP_MCP_READ_ONLY": "false", "SP_MCP_MODE": "all",
 		"SP_LARAVEL_API_AUDIT_LOG_ENABLED": "false", "QUEUE_CONNECTION": "sync",
@@ -70,7 +75,7 @@ func newApp(t *testing.T, env map[string]string, perms map[string][]string) *lar
 	c := testapp.AutoConfigured(t, tables, func(r *spapi.Registry) {
 		r.Authorizer(grants{perms}.authorizer())
 		r.RecordTrigger("labels", failingTrigger{})
-	}, laraveltest.Env(vars))
+	}, append([]laraveltest.Option{laraveltest.Env(vars)}, with...)...)
 	testapp.CreateTables(t, c)
 	ctx := c.Context()
 	conn := db.From(ctx)
@@ -220,7 +225,7 @@ func TestProtocolErrors(t *testing.T) {
 	wantCode(t, parse(post(`{"jsonrpc":"2.0","id":1,"method":"nope/nope"}`)), -32601)
 	// A notification gets no answer; a tools/call sent as one must not run.
 	n := post(`{"jsonrpc":"2.0","method":"tools/call","params":{"name":"create_tags","arguments":{"payload":{"label":"x"}}}}`)
-	if n.Status != 204 || n.Body != "" {
+	if n.Status != 202 || n.Body != "" {
 		t.Errorf("notification answered: %d %q", n.Status, n.Body)
 	}
 	as(c, "1").AssertDatabaseMissing("tags", map[string]any{"label": "x"})

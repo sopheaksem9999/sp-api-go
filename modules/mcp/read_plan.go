@@ -59,14 +59,14 @@ func (p ReadPlanSettings) usable() bool {
 		p.MaxResultBytes >= 1024 && p.MaxResultBytes <= 262144
 }
 
-func (s *Server) planTools() map[string]string {
+func (s *Server) planTools(principal *Principal) map[string]string {
 	p := s.Settings.ReadPlan
 	names := map[string]string{}
 	if !s.Settings.DataEnabled || !p.usable() {
 		return names
 	}
 	for _, t := range s.dataTools() {
-		if (t.action == "list" || t.action == "read") && slices.Contains(p.Allowlist, t.name) {
+		if (t.action == "list" || t.action == "read") && slices.Contains(p.Allowlist, t.name) && principal.allowsTool(t.name) {
 			_, table, _ := strings.Cut(t.name, "_")
 			if schema, found := s.Records.Tables().Get(table); found {
 				names[t.name] = schema.Tenant()
@@ -604,12 +604,17 @@ func planFailure(code, step string) *toolResult {
 }
 
 func (s *Server) callReadPlan(ctx context.Context, c caller, args map[string]any) (*toolResult, error) {
-	names := s.planTools()
+	names := s.planTools(c.scopes)
 	if len(names) == 0 {
 		return nil, errNoTool
 	}
 	if !s.requireScope(c, false) {
 		return nil, errForbidden
+	}
+	// The whole plan runs in one tenant, named beside the steps.
+	ctx, c, args, terr := s.inTenant(ctx, c, args)
+	if terr != nil {
+		return nil, terr
 	}
 	budget := s.Settings.ReadPlan
 	budget.MaxResultBytes = min(budget.MaxResultBytes, s.Settings.MaxResult)
