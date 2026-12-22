@@ -16,6 +16,8 @@ Steps:
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 
 - **MCP OAuth 2.1 protected resource** (SPAPI-175). `SP_MCP_OAUTH_*` serves RFC 9728 metadata and puts `resource_metadata` challenges on `401` and `insufficient_scope` on `403` of the data endpoints.
