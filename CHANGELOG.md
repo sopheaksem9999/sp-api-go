@@ -16,6 +16,12 @@ Steps:
 
 ## Unreleased
 
+## [0.5.0] - 2026-12-24
+
+### Added
+
+- **MCP attachment folders, move and delete** (SPAPI-181, SPAPI-182). `attachment_folder_list`, `attachment_folder_create`, `attachment_move` and `attachment_delete`, and `replace_old` on `attachment_upload` for folder uploads (same folder and file name; linked files are kept). `attachment_delete` is permanent unless `SP_ATTACHMENTS_SOFT_DELETES` is on, and needs `unlink` access from the record authorizer to every linked record.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
