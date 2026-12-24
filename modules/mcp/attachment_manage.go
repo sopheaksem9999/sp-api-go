@@ -179,6 +179,13 @@ func (a *attCall) remove() (*toolResult, error) {
 	if res, err := a.change(id, access.Delete); res != nil || err != nil {
 		return res, err
 	}
+	may, lerr := a.s.Files.MayUnlink(a.ctx, a.caller, id)
+	if lerr != nil {
+		return a.fail(lerr, true)
+	}
+	if !may {
+		return nil, rpcErr(errForbidden.Code, "Forbidden: no unlink access to a linked record")
+	}
 	if derr := a.s.Files.Remove(a.ctx, a.caller, id); derr != nil {
 		return a.fail(derr, true)
 	}

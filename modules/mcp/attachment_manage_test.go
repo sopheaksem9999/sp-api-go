@@ -1,6 +1,8 @@
 package mcp_test
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"go.laravel.com/db"
@@ -133,4 +135,30 @@ func TestAttachmentFolderReplaceKeepsACopyStoredMeanwhile(t *testing.T) {
 	if countWhere(t, c, "sp_attachments", "id", rival) != 1 {
 		t.Fatal("a copy stored meanwhile must stay")
 	}
+}
+
+func TestAttachmentDeleteNeedsUnlinkAccessToEveryLinkedRecord(t *testing.T) {
+	var asked []string
+	locked := true
+	recordAccess = func(_ context.Context, a attachments.RecordAccess) bool {
+		asked = append(asked, a.Action+" "+a.Table+"/"+a.RecordID)
+		return !locked || a.RecordID != "locked"
+	}
+	t.Cleanup(func() { recordAccess = nil })
+	c := manageApp(t, nil, manageAll, false)
+	if err := db.Table("sp_attachment_links").Insert(c.Context(), map[string]any{"attachment_id": mineID, "record_type": "orders", "record_id": "locked"}); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, c, "attachment_delete", map[string]any{"id": mineID})
+	if res.Error == nil || res.Error.Message != "Forbidden: no unlink access to a linked record" {
+		t.Fatalf("want a refusal, got %+v", res)
+	}
+	if !slices.Contains(asked, "unlink orders/locked") {
+		t.Fatal(asked)
+	}
+	if countWhere(t, c, "sp_attachments", "id", mineID) != 1 || countWhere(t, c, "sp_attachment_links", "attachment_id", mineID) != 2 {
+		t.Fatal("a refused delete changes nothing")
+	}
+	locked = false
+	structured(t, call(t, c, "attachment_delete", map[string]any{"id": mineID}))
 }

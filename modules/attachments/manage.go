@@ -85,6 +85,21 @@ func (c *Core) Move(ctx context.Context, caller crud.Caller, id, folderID string
 	return err
 }
 
+// MayUnlink reports whether the host's record authorizer lets the caller unlink
+// the file from every record it is linked to, which deleting it does.
+func (c *Core) MayUnlink(ctx context.Context, caller crud.Caller, id string) (bool, error) {
+	links, err := c.rows(ctx, caller, LinksTable, crud.RowsQuery{Equal: map[string]any{"attachment_id": id}})
+	if err != nil {
+		return false, err
+	}
+	for _, l := range links {
+		if !c.TargetAuthorized(ctx, caller, "unlink", str1(l, "record_type"), str1(l, "record_id")) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // Remove deletes an attachment as DELETE does: trashed with soft deletes on,
 // keeping the file and links for a restore; otherwise the row, the file and the
 // links go for good.

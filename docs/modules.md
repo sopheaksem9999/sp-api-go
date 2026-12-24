@@ -168,7 +168,7 @@ Set `SP_MCP_ATTACHMENTS=true` (requires the attachments module) to register ten 
 
 - `attachment_folder_list` (`name` exact, `parent_id`, `limit`, `cursor`) and `attachment_folder_create` (`name`, `parent_id`) find and create folders (`view:attachment`, `create:attachment`). Names are not unique.
 - `attachment_move` (`id`, `folder_id`; `null` is the root and may not be omitted) needs `view:attachment` and `update:attachment`.
-- `attachment_delete` (`id`) needs `view:attachment` and `delete:attachment`. It trashes when `SP_ATTACHMENTS_SOFT_DELETES=true`, keeping file and links; otherwise row, file and links are removed for good.
+- `attachment_delete` (`id`) needs `view:attachment` and `delete:attachment`. It trashes when `SP_ATTACHMENTS_SOFT_DELETES=true`, keeping file and links; otherwise row, file and links are removed for good. A file linked to records needs `unlink` access to each one from the record authorizer (`AttachmentRecords`); one refusal keeps the file.
 - `attachment_upload` with `replace_old` and only `folder_id` deletes the other files of that folder with exactly the same file name once the new one is stored, except those linked to a record. The folder must exist. Only files already there when the upload starts are deleted, so parallel uploads of one name can leave two copies.
 
 These four tools name what is missing in a refusal (`Forbidden: missing permission delete:attachment`). Own-records scoping applies to move, delete and folder replacement.

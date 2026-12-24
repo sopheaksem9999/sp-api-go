@@ -22,6 +22,7 @@ import (
 	"github.com/sopheaksem9999/sp-api-go/crud"
 	"github.com/sopheaksem9999/sp-api-go/envelope"
 	"github.com/sopheaksem9999/sp-api-go/internal/testapp"
+	"github.com/sopheaksem9999/sp-api-go/modules/attachments"
 	"github.com/sopheaksem9999/sp-api-go/modules/mcp"
 	"github.com/sopheaksem9999/sp-api-go/schema"
 	"github.com/sopheaksem9999/sp-api-go/triggers"
@@ -64,6 +65,9 @@ func newApp(t *testing.T, env map[string]string, perms map[string][]string) *lar
 	return newAppWith(t, env, perms)
 }
 
+// recordAccess is the host's record authorizer of the apps a test builds.
+var recordAccess func(context.Context, attachments.RecordAccess) bool
+
 func newAppWith(t *testing.T, env map[string]string, perms map[string][]string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 	vars := map[string]string{
@@ -75,6 +79,9 @@ func newAppWith(t *testing.T, env map[string]string, perms map[string][]string, 
 	c := testapp.AutoConfigured(t, tables, func(r *spapi.Registry) {
 		r.Authorizer(grants{perms}.authorizer())
 		r.RecordTrigger("labels", failingTrigger{})
+		if recordAccess != nil {
+			r.AttachmentRecords(recordAccess)
+		}
 	}, append([]laraveltest.Option{laraveltest.Env(vars)}, with...)...)
 	testapp.CreateTables(t, c)
 	ctx := c.Context()
