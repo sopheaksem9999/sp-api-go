@@ -122,11 +122,21 @@ func TestAttachmentFolderReplaceKeepsACopyStoredMeanwhile(t *testing.T) {
 	if _, err := db.Table("sp_attachments").Where("id", "=", mineID).Update(ctx, map[string]any{"folder_id": folder}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.From(ctx).Exec(ctx, `create trigger rival after insert on sp_attachments begin
-		insert into sp_attachments (id, folder_id, disk, path, filename, mime_type, size, visibility)
-		values ('`+rival+`', new.folder_id, 'local', 'rival', new.filename, 'text/plain', 1, 'private');
-	end`); err != nil {
-		t.Fatal(err)
+	insert := `insert into sp_attachments (id, folder_id, disk, path, filename, mime_type, size, visibility)
+		values ('` + rival + `', new.folder_id, 'local', 'rival', new.filename, 'text/plain', 1, 'private');`
+	trigger := []string{`create trigger rival after insert on sp_attachments begin ` + insert + ` end`}
+	if db.From(ctx).Dialect() == db.Postgres {
+		// The rival's own insert fires the trigger again, hence the depth check.
+		trigger = []string{
+			`create or replace function rival_upload() returns trigger language plpgsql as $$
+				begin if pg_trigger_depth() = 1 then ` + insert + ` end if; return new; end $$`,
+			`create trigger rival after insert on sp_attachments for each row execute function rival_upload()`,
+		}
+	}
+	for _, statement := range trigger {
+		if _, err := db.From(ctx).Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	structured(t, call(t, c, "attachment_upload", map[string]any{"file_name": "a.txt", "content_base64": "aGVsbG8=", "folder_id": folder, "replace_old": true}))
 	if countWhere(t, c, "sp_attachments", "id", mineID) != 0 {
