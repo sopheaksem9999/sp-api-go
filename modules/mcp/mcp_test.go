@@ -620,13 +620,13 @@ func TestAttachmentToolsListWhenEnabled(t *testing.T) {
 		m := tool.(map[string]any)
 		got[m["name"].(string)] = m
 	}
-	for _, name := range []string{"attachment_list", "attachment_get", "attachment_read", "attachment_upload", "attachment_create_upload_url", "attachment_complete_upload"} {
+	for _, name := range []string{"attachment_list", "attachment_get", "attachment_read", "attachment_upload", "attachment_create_upload_url", "attachment_complete_upload", "attachment_folder_list", "attachment_folder_create", "attachment_move", "attachment_delete"} {
 		tool, ok := got[name]
 		if !ok {
 			t.Fatalf("missing %s", name)
 		}
 		ro := tool["annotations"].(map[string]any)["readOnlyHint"]
-		wantRO := name == "attachment_list" || name == "attachment_get" || name == "attachment_read"
+		wantRO := name == "attachment_list" || name == "attachment_get" || name == "attachment_read" || name == "attachment_folder_list"
 		if ro != wantRO {
 			t.Errorf("%s readOnlyHint = %v", name, ro)
 		}
