@@ -177,10 +177,10 @@ func TestMcpAttachmentVectors(t *testing.T) {
 			cases = append(cases, vector{Name: v.Name + "/" + c.Label, Tool: v.Tool, Setup: v.Setup, Arguments: args, Expect: c.Expect})
 		}
 	}
-	// 200 plain vectors and 4 matrices of 88 cases, plus 27 for the folder, move,
+	// 200 plain vectors and 4 matrices of 88 cases, plus 29 for the folder, move,
 	// delete and folder replace_old tools.
-	if len(cases) != 315 {
-		t.Fatalf("the fixture has %d cases, want 315", len(cases))
+	if len(cases) != 317 {
+		t.Fatalf("the fixture has %d cases, want 317", len(cases))
 	}
 	passed := 0
 	for _, v := range cases {

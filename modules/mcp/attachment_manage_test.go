@@ -104,3 +104,33 @@ func TestAttachmentMoveAndDeleteStayInTheCallersOwnRecords(t *testing.T) {
 		t.Fatal("another user's file must stay")
 	}
 }
+
+// Another upload of the same name lands while this one is storing: it must survive, or two
+// uploads can delete each other and leave nothing.
+func TestAttachmentFolderReplaceKeepsACopyStoredMeanwhile(t *testing.T) {
+	const folder, rival = "70000000-0000-4000-8000-000000000001", "33333333-3333-4333-8333-333333333333"
+	c := manageApp(t, nil, manageAll, false)
+	ctx := c.Context()
+	if err := db.Table("sp_attachment_folders").Insert(ctx, map[string]any{"id": folder, "name": "Spec", "scope": "internal", "visibility": "private"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.From(ctx).Exec(ctx, "delete from sp_attachment_links"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("sp_attachments").Where("id", "=", mineID).Update(ctx, map[string]any{"folder_id": folder}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.From(ctx).Exec(ctx, `create trigger rival after insert on sp_attachments begin
+		insert into sp_attachments (id, folder_id, disk, path, filename, mime_type, size, visibility)
+		values ('`+rival+`', new.folder_id, 'local', 'rival', new.filename, 'text/plain', 1, 'private');
+	end`); err != nil {
+		t.Fatal(err)
+	}
+	structured(t, call(t, c, "attachment_upload", map[string]any{"file_name": "a.txt", "content_base64": "aGVsbG8=", "folder_id": folder, "replace_old": true}))
+	if countWhere(t, c, "sp_attachments", "id", mineID) != 0 {
+		t.Fatal("the older copy must be replaced")
+	}
+	if countWhere(t, c, "sp_attachments", "id", rival) != 1 {
+		t.Fatal("a copy stored meanwhile must stay")
+	}
+}

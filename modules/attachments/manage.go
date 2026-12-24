@@ -107,20 +107,21 @@ func (c *Core) Remove(ctx context.Context, caller crud.Caller, id string) error 
 	return nil
 }
 
-// RemoveFolderCopies is replace_old for a folder upload: it deletes the other
-// attachments of kept's folder with exactly its file name. A file linked to a
-// record belongs to that record and stays, as does one outside the caller's
-// own-records scope. kept is stored by now, so a failure is logged and left.
-func (c *Core) RemoveFolderCopies(ctx context.Context, caller crud.Caller, kept Row) {
+// FolderFiles lists the attachments of a folder, for RemoveFolderCopies to be
+// called with after an upload.
+func (c *Core) FolderFiles(ctx context.Context, caller crud.Caller, folderID string) ([]Row, error) {
+	return c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"folder_id": folderID}})
+}
+
+// RemoveFolderCopies is replace_old for a folder upload: of the files listed
+// before kept was stored, it deletes those with exactly its file name. A file
+// linked to a record belongs to that record and stays, as does one outside the
+// caller's own-records scope. kept is stored by now, so a failure is logged and
+// left.
+func (c *Core) RemoveFolderCopies(ctx context.Context, caller crud.Caller, kept Row, before []Row) {
 	keptID, name := str1(kept, "id"), str1(kept, "filename")
-	rows, err := c.rows(ctx, caller, Table, crud.RowsQuery{Equal: map[string]any{"folder_id": str1(kept, "folder_id"), "filename": name}})
-	if err != nil {
-		warn(ctx, "sp-api: attachment replace failed", err)
-		return
-	}
-	for _, row := range rows {
+	for _, row := range before {
 		id := str1(row, "id")
-		// compared again: a case-insensitive collation matches more than the name
 		if id == keptID || str1(row, "filename") != name || !owns(c, caller, row) {
 			continue
 		}

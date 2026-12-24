@@ -790,15 +790,30 @@ func (a *attCall) upload() (*toolResult, error) {
 		}
 	}
 	o.Target = target
+	// A folder replace deletes files, so the folder must exist whatever the
+	// validation setting says. Its copies are listed before storing: one stored by
+	// a concurrent upload is never removed.
+	folderReplace := target.ReplaceOld && target.Table == ""
+	var before []attachments.Row
+	if folderReplace {
+		folder, ferr := a.s.Files.Folder(a.ctx, a.caller, o.FolderID)
+		if ferr != nil {
+			return a.fail(ferr, true)
+		}
+		o.FolderID = str(folder["id"])
+		if before, err = a.s.Files.FolderFiles(a.ctx, a.caller, o.FolderID); err != nil {
+			return a.fail(err, true)
+		}
+	}
 	row, uerr := a.s.Files.UploadBytes(a.ctx, a.caller, name, body, o)
 	if uerr != nil {
 		return a.fail(uerr, true)
 	}
-	if target.ReplaceOld && target.Table == "" {
+	if folderReplace {
 		if err := a.ownedCaller(a.ctx); err != nil {
 			return nil, err
 		}
-		a.s.Files.RemoveFolderCopies(a.ctx, a.caller, row)
+		a.s.Files.RemoveFolderCopies(a.ctx, a.caller, row, before)
 	}
 	return ok(a.meta(row))
 }
