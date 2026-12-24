@@ -526,6 +526,9 @@ func nilIfEmpty(row Row, key string) any {
 	return nil
 }
 
+// ISOTime is a row timestamp as the MCP tools present it, nil when unset.
+func ISOTime(row Row, key string) any { return isoTime(row, key) }
+
 func isoTime(row Row, key string) any {
 	t, ok := parseTime(str1(row, key))
 	if !ok {

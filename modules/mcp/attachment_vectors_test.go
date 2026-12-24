@@ -54,6 +54,7 @@ type vectorFile struct {
 	} `json:"settings"`
 	Vocabulary struct {
 		Attachments    map[string]catalogEntry `json:"attachments"`
+		Folders        map[string]folderEntry  `json:"folders"`
 		UploadContents map[string]content      `json:"upload_contents"`
 	} `json:"setup_vocabulary"`
 	Vectors []vector `json:"vectors"`
@@ -96,6 +97,12 @@ type catalogEntry struct {
 		CollectionName string `json:"collection_name"`
 	} `json:"link"`
 	TempTimeout *int `json:"temp_timeout_seconds_from_clock"`
+}
+
+type folderEntry struct {
+	ID     string `json:"id"`
+	Tenant string `json:"tenant"`
+	Name   string `json:"name"`
 }
 
 type expectation struct {
@@ -170,10 +177,10 @@ func TestMcpAttachmentVectors(t *testing.T) {
 			cases = append(cases, vector{Name: v.Name + "/" + c.Label, Tool: v.Tool, Setup: v.Setup, Arguments: args, Expect: c.Expect})
 		}
 	}
-	// The plans say "280 vectors"; the fixture has 200 plain vectors plus 4 matrices
-	// of 88 cases: 288 cases in all. Every one must pass.
-	if len(cases) != 288 {
-		t.Fatalf("the fixture has %d cases, want 288 (the plans' 280 is stale)", len(cases))
+	// 200 plain vectors and 4 matrices of 88 cases, plus 29 for the folder, move,
+	// delete and folder replace_old tools.
+	if len(cases) != 317 {
+		t.Fatalf("the fixture has %d cases, want 317", len(cases))
 	}
 	passed := 0
 	for _, v := range cases {
@@ -319,6 +326,16 @@ func runVector(t *testing.T, file *vectorFile, v vector) {
 			st.user = strings.TrimPrefix(step, "caller:user:")
 		case strings.HasPrefix(step, "tenant:"):
 			st.tenant = strings.TrimPrefix(step, "tenant:")
+		case strings.HasPrefix(step, "folder:"):
+			f, ok := file.Vocabulary.Folders[strings.TrimPrefix(step, "folder:")]
+			if !ok {
+				t.Fatalf("unknown catalog folder %q", step)
+			}
+			if err := db.Table("sp_attachment_folders").Insert(ctx, map[string]any{"id": f.ID, "tenant_id": f.Tenant, "name": f.Name, "scope": "internal", "visibility": "private"}); err != nil {
+				t.Fatal(err)
+			}
+		case step == "permissions:grant:update":
+			st.granted["update:attachment"] = true
 		case strings.HasPrefix(step, "permissions:revoke:"):
 			delete(st.granted, strings.TrimPrefix(step, "permissions:revoke:")+":attachment")
 		case strings.HasPrefix(step, "principal:scopes="):
@@ -336,6 +353,16 @@ func runVector(t *testing.T, file *vectorFile, v vector) {
 		case strings.HasPrefix(step, "upload:"):
 			parts := strings.Split(strings.TrimPrefix(step, "upload:"), ":")
 			kind, ref := parts[0], parts[1]
+			if kind == "into_folder" {
+				res := call("attachment_upload", map[string]any{
+					"file_name": parts[2], "content_base64": "aGVsbG8=", "folder_id": file.Vocabulary.Folders[ref].ID,
+					"replace_old": len(parts) > 3 && parts[3] == "replace_old",
+				})
+				if rm, _ := res["result"].(map[string]any); rm == nil || rm["isError"] == true {
+					t.Fatalf("setup upload failed: %v", res)
+				}
+				continue
+			}
 			var body []byte
 			if len(parts) > 2 {
 				body = file.Vocabulary.UploadContents[parts[2]].bytes()
@@ -424,6 +451,9 @@ func resolveRefs(t *testing.T, file *vectorFile, st *vectorState, val any) any {
 		}
 		if e, ok := file.Vocabulary.Attachments[name]; ok {
 			return e.ID
+		}
+		if f, ok := file.Vocabulary.Folders[name]; ok {
+			return f.ID
 		}
 		t.Fatalf("unknown attachment reference %s", x)
 	}
